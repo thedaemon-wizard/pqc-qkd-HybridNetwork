@@ -85,8 +85,8 @@ export function sphereSteps(id: StateId, way: Way): ReplayStep[] {
 
 /** The view: turned by `turn` degrees about the sphere's axis and seen from a little above, as Fig. 2 draws it. */
 export const VIEW = { above: 19.5, turn: 15 } as const;
-/** Where a point stands in the drawing, in radii to the right and up, and how far behind the middle it is. */
-export function seen([a, b, c]: V3, turn: number): { x: number; y: number; behind: number } {
-  const t = (turn * Math.PI) / 180, u = (VIEW.above * Math.PI) / 180, back = -Math.sin(t) * a + Math.cos(t) * b;
+/** Where a point stands in the drawing, in radii to the right and up, and how far behind the middle it is; `above`: how high the reader stands, in degrees. */
+export function seen([a, b, c]: V3, turn: number, above: number = VIEW.above): { x: number; y: number; behind: number } {
+  const t = (turn * Math.PI) / 180, u = (above * Math.PI) / 180, back = -Math.sin(t) * a + Math.cos(t) * b;
   return { x: Math.cos(t) * a + Math.sin(t) * b, y: c * Math.cos(u) + back * Math.sin(u), behind: back * Math.cos(u) - c * Math.sin(u) };
 }

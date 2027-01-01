@@ -122,6 +122,9 @@ MAIL = ("Postfix", "Exim", "Dovecot")
 NOT_PACKAGED = {("RHEL 9", "Exim"), ("RHEL 9", "Dovecot"), ("RHEL 9, DEFAULT:PQ", "Exim"), ("RHEL 9, DEFAULT:PQ", "Dovecot"), ("RHEL 10", "Exim"), ("RHEL 10", "Dovecot"), ("Amazon Linux 2023", "Exim")}
 #: The list of its own that Postfix has, set to what 3.11 has by default. A list of names alone would take the X25519 share that 3.11 sends, and never ask.
 POSTFIX_SET = "tls_eecdh_auto_curves = ?X25519MLKEM768:DEFAULT"
+#: Programs with which a mail is read, and the systems that package one of them (mail/read.sh).
+READERS = {"thunderbird": "Thunderbird", "neomutt": "NeoMutt", "mutt": "Mutt", "fetchmail": "fetchmail", "isync": "isync"}
+READ_ON = ("Ubuntu 22.04", "Ubuntu 24.04", "Ubuntu 26.04", "Debian 12", "Debian 13", "openSUSE Leap 16.0", "Fedora 45")
 TAG = "shipped-pairs"
 #: IANA's TLS Supported Groups registry, for the groups these systems name.
 GROUPS = {0x17: "secp256r1", 0x18: "secp384r1", 0x19: "secp521r1", 0x1D: "x25519", 0x1E: "x448", 0x11EB: "SecP256r1MLKEM768", 0x11EC: "X25519MLKEM768",
@@ -319,6 +322,24 @@ def both_ways(name: str, port: int) -> dict:
     return {**got, "sends": chosen(messages), "shares": client_hello(messages)[1]}
 
 
+def readers(system: str, port: int) -> dict:
+    """The mail readers of a system: the group that each gets from the reference's server, and the groups of which it sends a share."""
+    name, peer, found = host(system), host(REFERENCE), {}
+    sh("docker", "cp", "-q", str(HERE / "mail"), f"{name}:/lab/mail")
+    for i, line in enumerate(sh("docker", "exec", name, "sh", "/lab/mail/read.sh", "install", timeout=900).splitlines()):
+        what, version, library = line.split()
+        at, log = port + i, f"/lab/{port + i}.log"
+        sh("docker", "exec", "-d", peer, "sh", "-c", f"openssl s_server -accept {at} -cert /lab/tls.crt -key /lab/tls.key -www -msg >{log} 2>&1 </dev/null")
+        sh("docker", "exec", peer, "sh", "-c", f"for _ in $(seq 100); do grep -q ACCEPT {log} && exit; sleep 0.1; done; exit 1")
+        sh("docker", "exec", "-d", name, "sh", "/lab/mail/read.sh", what, peer, str(at))
+        sh("docker", "exec", peer, "sh", "-c", f"for _ in $(seq 1200); do grep -q 'Handshake.*ServerHello' {log} && exit; sleep 0.1; done; exit 1", check=False)
+        messages = sh("docker", "exec", peer, "cat", log)
+        if "ServerHello" not in messages:
+            raise SystemExit(f"{system}: {what} {version} did not connect\n" + sh("docker", "exec", name, "tail", "-c", "800", "/lab/read.log", check=False))
+        found[READERS[what]] = {"version": version, "library": library, "tls": chosen(messages), "shares": client_hello(messages)[1]}
+    return {n: found.get(n) for n in READERS.values()}
+
+
 def server(name: str, lab: Path) -> dict:
     """A server from its official image, as it comes but for a port and the certificate: its version and the group it uses with the reference."""
     s = SERVERS[name]
@@ -371,7 +392,9 @@ def measure() -> dict:
         with cf.ThreadPoolExecutor(6) as ex:
             found = dict(zip(there, ex.map(lambda i: mail(*i[1], 7000 + i[0], crt, key), enumerate(there)), strict=True))
         mails = {n: {what: found.get((n, what)) for what in MAIL} for n in SYSTEMS}
-        return {"systems": systems, "pairs": pairs, "reference": REFERENCE, "programs": programs, "servers": servers, "mail": mails, "postfix_set": POSTFIX_SET}
+        with cf.ThreadPoolExecutor(len(READ_ON)) as ex:
+            read = dict(zip(READ_ON, ex.map(lambda i: readers(i[1], 8000 + 20 * i[0]), enumerate(READ_ON)), strict=True))
+        return {"systems": systems, "pairs": pairs, "reference": REFERENCE, "programs": programs, "servers": servers, "mail": mails, "postfix_set": POSTFIX_SET, "readers": read}
     finally:
         sh("docker", "rm", "-f", *(host(n) for n in (*SYSTEMS, *PROGRAMS, *SERVERS)), *(host(f"{n} {what}") for n in SYSTEMS for what in MAIL), check=False)
         sh("docker", "network", "rm", TAG, check=False)
@@ -389,7 +412,8 @@ def outcome(record: dict) -> dict:
     return {"systems": {n: {**{k: s[k] for k in offers}, **{f"its {p}": x["tls"] for p, x in s["programs"].items()}} for n, s in record["systems"].items()}, "pairs": record["pairs"],
             "programs": {n: {k: v for k, v in p.items() if k != "version"} for n, p in record["programs"].items()},
             "servers": {n: (s["tls"], library_has_kem(s["library"])) for n, s in record.get("servers", {}).items()},
-            "mail": {n: {what: m and {k: v for k, v in m.items() if k not in ("version", "library")} for what, m in mails.items()} for n, mails in record.get("mail", {}).items()}}
+            "mail": {n: {what: m and {k: v for k, v in m.items() if k not in ("version", "library")} for what, m in mails.items()} for n, mails in record.get("mail", {}).items()},
+            "readers": {n: {what: r and (r["tls"], r["shares"]) for what, r in of.items()} for n, of in record.get("readers", {}).items()}}
 
 
 def main() -> int:
@@ -407,13 +431,15 @@ def main() -> int:
         print(f"{n:28} {s['version']}, {s['library']}: {s['tls']}")
     for n, mails in got["mail"].items():
         print(f"{n:20} " + "; ".join(f"{what} {m['version']}" + (f" ({m['library']})" if m["library"] else "") + f" receives {m['receives']}" + (f", sends {m['sends']}" if "sends" in m else "") for what, m in mails.items() if m))
+    for n, of in got["readers"].items():
+        print(f"{n:20} mail read with " + "; ".join(f"{what} {r['version']} ({r['library']}) {r['tls']}" for what, r in of.items() if r))
     for p in got["pairs"]:
         print(f"{p['client']:20} -> {p['server']:20} TLS {p['tls']:16} SSH {p['ssh']}{'  (ssh warns)' if p['ssh_warned'] else ''}")
     if a.write:
         a.write.write_text(re.sub(r"\[\n\s+([^\[\]{}]*?)\n\s+\]", lambda m: "[" + re.sub(r"\n\s+", " ", m[1]) + "]", json.dumps({"measured": datetime.date.today().isoformat(), **got}, indent=1)) + "\n", encoding="utf-8")
     if a.check:
         then, now = outcome(json.loads(a.check.read_text(encoding="utf-8"))), outcome(got)
-        for kind in ("systems", "programs", "servers", "mail"):
+        for kind in ("systems", "programs", "servers", "mail", "readers"):
             for n in now[kind]:
                 if then[kind].get(n) != now[kind][n]:
                     print(f"DIFFERS {n}: {now[kind][n]}, recorded {then[kind].get(n)}")

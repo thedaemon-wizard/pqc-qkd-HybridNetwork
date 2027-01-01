@@ -14,21 +14,22 @@ import data, { ageFor, ageSays, driftSteps, errorsOf, EVERY, LINES, meanOf, poin
 const SPHERE_ID = "bb84-drift-sphere-svg", CHART_ID = "bb84-drift-chart-svg";
 const W = 360, H = 336, C = 178, R = 138;
 const text = { fontSize: 12, color: colors.textSec, lineHeight: 1.6 } as const;
-const NAMES: Record<LineId, string> = { "sundhausen-erfurt": "Sundhausen to Erfurt, 70 km", "sundhausen-nordhausen": "Sundhausen to Nordhausen, 71 km" };
+export const NAMES: Record<LineId, string> = { "sundhausen-erfurt": "Sundhausen to Erfurt, 70 km", "sundhausen-nordhausen": "Sundhausen to Nordhausen, 71 km" };
 const LINE_COLOURS: Record<LineId, string> = { "sundhausen-erfurt": colors.warn, "sundhausen-nordhausen": colors.accent };
-const GUST_COLOURS = [colors.success, colors.accent, colors.warn, colors.danger];
+export const GUST_COLOURS = [colors.success, colors.accent, colors.warn, colors.danger];
 const HOURS: Record<HourId, string> = { calm: "with the weakest gusts of the record", windy: "with the strongest gusts of the record" };
 const EVERY_MINUTES = { 0: "once, at the start", 1: "every minute", 5: "every 5 minutes", 10: "every 10 minutes" } as const;
 type Shown = "lines" | "gusts" | "day";
 const percent = (v: number) => `${v < 1 ? v.toFixed(2) : v.toFixed(1)} %`;
 
-function Walk({ points, now, from, turn }: { points: readonly V3[]; now: number; from: number; turn: number }) {
-  const { xy, curve, line, ball } = sphereDrawing(W / 2, C, R, turn), start = points[from], end = points[now], foot = start[0] * end[0] + start[1] * end[1] + start[2] * end[2];
+/** The way of the light on the sphere up to the point `now`, and the basis that Bob set at the point `from`. */
+export function Walk({ id = SPHERE_ID, points, now, from, turn, above, title = `Measured, one point every ${EVERY} seconds`, says = `up to minute ${(now * EVERY) / 60}: from where Bob last set his polarisers` }: { id?: string; points: readonly V3[]; now: number; from: number; turn: number; above?: number; title?: string; says?: string }) {
+  const { xy, curve, line, ball } = sphereDrawing(W / 2, C, R, turn, above), start = points[from], end = points[now], foot = start[0] * end[0] + start[1] * end[1] + start[2] * end[2];
   const minus: V3 = [-start[0], -start[1], -start[2]], [sx, sy] = xy(start), [x, y] = xy(end);
   return (
-    <svg id={SPHERE_ID} viewBox={`0 0 ${W} ${H}`} width="100%" role="img" style={{ display: "block", background: colors.panelDark, borderRadius: 8 }}
-         aria-label={`The Poincaré sphere with the way of the measured polarisation up to minute ${(now * EVERY) / 60}: from where Bob last set his polarisers it is ${((Math.acos(Math.min(1, foot)) * 180) / Math.PI).toFixed(0)} degrees away.`}>
-      <text x={W / 2} y={18} textAnchor="middle" fontSize={13} fontWeight={600} fill={colors.textPri}>Measured, one point every {EVERY} seconds</text>
+    <svg id={id} viewBox={`0 0 ${W} ${H}`} width="100%" role="img" style={{ display: "block", background: colors.panelDark, borderRadius: 8 }}
+         aria-label={`The Poincaré sphere with the way of the measured polarisation ${says} it is ${((Math.acos(Math.min(1, foot)) * 180) / Math.PI).toFixed(0)} degrees away.`}>
+      <text x={W / 2} y={18} textAnchor="middle" fontSize={13} fontWeight={600} fill={colors.textPri}>{title}</text>
       {ball}
       {from > 0 && curve(points.slice(0, from + 1), colors.textMute, 1, "before")}
       {line(start, minus, colors.success, 2.4, "basis")}{line(end, [start[0] * foot, start[1] * foot, start[2] * foot], colors.success, 1.4, "foot", "3 3")}

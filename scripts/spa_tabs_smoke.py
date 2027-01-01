@@ -4274,13 +4274,14 @@ def values_shipped(t: Tabs, bad: list[str]) -> str:
         words = ["ML-KEM" if "mlkem" in p[key].lower() else "NTRU Prime" if "sntrup" in p[key] else "classical" for key in ("tls", "ssh")]
         if said != want or cells != words:
             bad.append(f"{p['client']} to {p['server']}: it says {said} and frames {cells}, not {want} and {words}")
-    last = t.js("['Runtime', 'Server', 'System'].map((first) => [...document.querySelectorAll('#tls-panel-shipped table')].filter((x) => x.rows[0].cells[0].innerText === first).flatMap((x) => [...x.tBodies[0].rows].map((r) => [...r.children].map((c) => c.innerText.trim()))))")
+    last = t.js("['Runtime', 'Server', 'System', 'Reader\\'s system'].map((first) => [...document.querySelectorAll('#tls-panel-shipped table')].filter((x) => x.rows[0].cells[0].innerText === first).flatMap((x) => [...x.tBodies[0].rows].map((r) => [...r.children].map((c) => c.innerText.trim()))))")
     programs = [[f"{n}: {p['version']}", *("ML-KEM" if quantum(p[role]) else "classical" for role in ("client", "server"))] for n, p in record["programs"].items()]
     servers = [[f"{n}: {s['version']}, {s['library']}" + (f" through {s['through']}" if s["through"] else ""), "ML-KEM" if quantum(s["tls"]) else f"classical, {s['tls']}"] for n, s in record["servers"].items()]
     word = lambda group: "not measured" if group is None else "ML-KEM" if quantum(group) else "classical"  # noqa: E731
     cell = lambda m, what, key: word((m[what] or {}).get(key))  # noqa: E731
     mail = [[n, cell(m, "Postfix", "sends"), cell(m, "Postfix", "receives"), word(m["Postfix"]["added"]["receives"]) if m["Postfix"]["added"] else "needs 3.10", cell(m, "Exim", "sends"), cell(m, "Exim", "receives"), cell(m, "Dovecot", "receives")] for n, m in record["mail"].items()]
-    for what, rows, want in zip(("programs", "servers", "mail servers"), last, (programs, servers, mail), strict=True):
+    readers = [[n, *(word(r and r["tls"]) for r in of.values())] for n, of in record["readers"].items()]
+    for what, rows, want in zip(("programs", "servers", "mail servers", "mail readers"), last, (programs, servers, mail, readers), strict=True):
         if rows != want:
             bad.append(f"the table of {what}: {rows}, not {want}")
     # The way of a mail, for every sender and every receiver, from what the record has of the two.
@@ -4290,12 +4291,24 @@ def values_shipped(t: Tabs, bad: list[str]) -> str:
         for system2, what2, receiver in ends:
             use(t, "select", "The receiver's server", bad, f"{system2}, {what2}")
             kem = quantum(sender["sends"]) and quantum(receiver["receives" if any(map(quantum, sender["shares"])) else "receives_named"])
-            box = record["mail"][system2]["Dovecot"]
+            box, by = record["mail"][system2]["Dovecot"], t.js("document.querySelector('select[aria-label=\"The reader\\'s program\"]').value").rsplit(", ", 1)
+            read = box and ("ML-KEM" if quantum(box["receives"]) and quantum(record["readers"][by[0]][by[1]]["tls"]) else "classical")
             said = t.js("document.querySelector('[data-testid=\"shipped-mail\"] b').innerText")
             drawn = t.js("[...document.querySelectorAll('#tls-shipped-mail [data-link]')].filter((g) => g.querySelector('text')).map((g) => [g.dataset.link, g.querySelector('text').textContent])")
-            if said != f"From server to server: {'ML-KEM, post-quantum' if kem else 'classical, not post-quantum'}." or drawn != [["hop", "ML-KEM" if kem else "classical"], ["read", word(box["receives"]) if box else "not measured"]]:
+            if said != f"From server to server: {'ML-KEM, post-quantum' if kem else 'classical, not post-quantum'}." or drawn != [["hop", "ML-KEM" if kem else "classical"], ["read", read or "not measured"]]:
                 bad.append(f"mail from {system}, {what} to {system2}, {what2}: it says {said!r} and draws {drawn}")
-    return f"{len(record['pairs'])} pairs of systems, {len(programs)} programs, {len(servers)} servers, {len(ends) ** 2} ways of a mail"
+    # And its last part, for every program that reads mail, from a mailbox whose server has ML-KEM and from one whose server has not.
+    fetched = [(n, p, r) for n, of in record["readers"].items() for p, r in of.items() if r]
+    for system, box in (("Debian 13", True), ("Debian 12", False)):
+        use(t, "select", "The receiver's server", bad, f"{system}, Postfix")
+        for n, p, r in fetched:
+            use(t, "select", "The reader's program", bad, f"{n}, {p}")
+            kem = box and quantum(r["tls"])
+            said = t.js("[...document.querySelectorAll('[data-testid=\"shipped-mail\"] b')].at(-1).innerText")
+            names = t.js("[...document.querySelectorAll('#tls-shipped-mail text')].map((x) => x.textContent)")
+            if said != f"To the reader: {'ML-KEM, post-quantum' if kem else 'classical, not post-quantum'}." or f"{p} {r['version']}" not in names:
+                bad.append(f"{n}, {p} reads from {system}: it says {said!r}")
+    return f"{len(record['pairs'])} pairs of systems, {len(programs)} programs, {len(servers)} servers, {len(ends) ** 2} ways of a mail, {len(fetched)} programs that read it"
 
 
 #: What /protocol-lab has for a run (row 4.4c.2), in free play and, below it, in a cited scenario.
@@ -4786,6 +4799,7 @@ def sphere(t: Tabs, bad: list[str]) -> str:
         if (drawn, by_gust, by_day) != ([13] * len(data["lines"]), [13] * len(line["gusts"]["by"]), [13, 13]):
             bad.append(f"{fibre}: the chart has lines of {drawn} points, by the gusts {by_gust}, and by the hour of the day {by_day}")
     tracking(t, bad, data)
+    swaying(t, bad, data)
     return "the sphere's marks in their places; the measured hours as in the file; the key left by the interval as the Python rate has it"
 
 
@@ -4822,6 +4836,35 @@ def tracking(t: Tabs, bad: list[str], data: dict) -> None:
             if f"after every {unit} of key on the line" not in said:
                 bad.append(f"a correction that takes {lost} s: it says {said!r}, and the most is left after every {unit}")
     use(t, "select", "A correction stops the key for", bad, "0")
+
+
+def swaying(t: Tabs, bad: list[str], data: dict) -> None:
+    """/bb84, how the light sways and for how long Bob should look (row 4.4d.17): the marks and the sentences, calculated once more from the file."""
+    for line, sway in ((n, v["sway"]) for n, v in data["lines"].items()):
+        use(t, "select", "The swaying fibre", bad, line)
+        marks, curves = t.js("[...document.querySelectorAll('#bb84-sway-chart-svg [data-peak]')].map((g) => Number(g.dataset.peak))"), t.js("document.querySelectorAll('#bb84-sway-chart-svg [data-curve]').length")
+        said, first = t.js("(document.querySelector('[data-testid=sway-says]') || {}).innerText") or "", min(range(len(sway["hz"])), key=lambda i: (sway["hz"][i] < sway["peaks"][0], sway["hz"][i]))
+        grown = sway["by"][-1]["deg_per_root_hz"][first] / sway["by"][0]["deg_per_root_hz"][first]
+        if marks != sway["peaks"] or curves != len(sway["by"]) or any(f"{p:.2f} times a second (once in {1 / p:.1f} s)" not in said for p in sway["peaks"]) or f"is {grown:.0f} times as high" not in said:
+            bad.append(f"{line}: {marks} are marked over {curves} curves, and it says {said!r}; the file has {sway['peaks']}, and {grown:.1f}")
+    looks = next(iter(data["lines"].values()))["looked"]["look"]
+    says = lambda s: f"{s} second{'s' if s > 1 else ''}" if s < 60 else f"{s // 60} minute{'s' if s > 60 else ''}"  # noqa: E731
+    for k, every in enumerate((1, 10, 60)):
+        use(t, "select", "Bob corrects", bad, str(every))
+        for light in (0, 1000, 100, 10):
+            use(t, "select", "The light for it", bad, str(light))
+            want = []
+            for v in data["lines"].values():
+                w = [e / 100 for e in v["looked"]["by"][k][1]]
+                miss = [1.2 / (light * s) if light else 0.0 for s in looks]
+                want.append([None if m > 0.1 else 100 * (a + (1 - 2 * a) * m) for a, m in zip(w, miss)])
+            rows = t.js("[...document.querySelectorAll('main table')].filter((x) => x.rows[0].cells[0].innerText === 'Bob looks for').flatMap((x) => [...x.tBodies[0].rows]).map((r) => [...r.cells].slice(1).map((c) => c.innerText))")
+            shown = [["too few photons" if v[i] is None else v[i] for v in want] for i in range(len(looks))]
+            same = len(rows) == len(shown) and all(a == b if isinstance(b, str) else abs(float(a.split()[0]) - b) < 0.0051 for row, w in zip(rows, shown) for a, b in zip(row, w))
+            said = t.js("(document.querySelector('[data-testid=look-says]') || {}).innerText") or ""
+            best = [says(min((e, s) for e, s in zip(v, looks) if e is not None)[1]) for v in want]
+            if not same or f"looks for {best[0]} on the line to Erfurt" not in said or f"for {best[1]} on the line to Nordhausen" not in said:
+                bad.append(f"every {every} s, {light or 'a laser'}: the table has {rows}, not {shown}, and it says {said!r}, not {best}")
 
 
 VALUE_CASES = {"/qkd-protocols": values_protocols, "/protocol-lab": values_lab, "/pqc": values_pqc, "/paper-flow": values_hops, "/physics": values_physics, "/ca": values_ca, "/interop": values_interop, "/vpn": values_vpn, "/tls": values_shipped,

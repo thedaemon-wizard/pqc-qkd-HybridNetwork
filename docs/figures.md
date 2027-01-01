@@ -113,6 +113,8 @@ can be compared with published ones, [`keyrate.md`](keyrate.md) does it.
 | `components/PhaseSequenceSvg.tsx` | `/paper-flow` | the phases on a time axis, with the budgets of arXiv:2604.05599, Table 1 |
 | `components/PolarisationDrift.tsx`, `components/sphereDrawing.tsx` | `/bb84`, the sphere measured in laid fibre | the way of the light over an hour on the sphere of the figure after Gisin *et al.*, and the error of a receiver's setting against its age: both from T. Hühn's two published records, with a random walk (Czegledi *et al.*, eq. 23) fitted to them |
 | `components/PolarisationTracking.tsx` | `/bb84`, how often Bob must correct | the key left by the time between two corrections, calculated from the same two records, with the cycle of three published controls marked |
+| `components/PolarisationSway.tsx`, `components/sphereDrawing.tsx` | `/bb84`, the line sways | a measured minute of the light on the sphere and as a line, and the spectrum of the whole record by the wind, from the same two records |
+| `components/PolarisationLook.tsx` | `/bb84`, by how much light Bob sets his polarisers | the error by how long he looks, calculated from the same two records and the photons that he has |
 | `components/CambridgeDaySection.tsx` | `/protocol-lab`, the measured day | the shared key store of the Cambridge network and the way of each refill, measured and replayed; the measured half is the data behind Dynes et al., Fig. 3(b) |
 | `components/KeyStoreSection.tsx` | `/protocol-lab`, the key store | the measured key rate of two links over three weeks, a demand, and when the store is emptiest |
 | `components/RunStatusStrip.tsx` | `/protocol-lab` | the history of the run |

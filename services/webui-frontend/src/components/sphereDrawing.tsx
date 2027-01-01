@@ -2,14 +2,14 @@ import { colors } from "../lib/commonStyles";
 import { seen, type V3 } from "../lib/sim/polarisation";
 
 /** Points and lines of the Poincaré sphere on the paper: middle at (cx, cy), radius r, turned by `turn` degrees (lib/sim/polarisation.ts, `seen`). */
-export function sphereDrawing(cx: number, cy: number, r: number, turn: number) {
-  const xy = (v: V3) => { const p = seen(v, turn); return [cx + r * p.x, cy - r * p.y] as const; };
+export function sphereDrawing(cx: number, cy: number, r: number, turn: number, above?: number) {
+  const xy = (v: V3) => { const p = seen(v, turn, above); return [cx + r * p.x, cy - r * p.y] as const; };
   const put = (v: V3) => xy(v).map((n) => n.toFixed(1)).join(" ");
   /** A line on the sphere in parts: solid in front of the middle, dashed behind it. */
   const curve = (points: readonly V3[], stroke: string, width: number, key: string) => {
     const parts: { behind: boolean; at: V3[] }[] = [];
     for (const v of points) {
-      const behind = seen(v, turn).behind > 1e-9, last = parts[parts.length - 1];
+      const behind = seen(v, turn, above).behind > 1e-9, last = parts[parts.length - 1];
       if (last && last.behind === behind) last.at.push(v);
       else parts.push({ behind, at: last ? [last.at[last.at.length - 1], v] : [v] });
     }

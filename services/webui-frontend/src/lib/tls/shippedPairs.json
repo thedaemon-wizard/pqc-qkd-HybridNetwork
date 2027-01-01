@@ -1673,5 +1673,221 @@
    }
   }
  },
- "postfix_set": "tls_eecdh_auto_curves = ?X25519MLKEM768:DEFAULT"
+ "postfix_set": "tls_eecdh_auto_curves = ?X25519MLKEM768:DEFAULT",
+ "readers": {
+  "Ubuntu 22.04": {
+   "Thunderbird": {
+    "version": "140.7.1",
+    "library": "NSS",
+    "tls": "X25519MLKEM768",
+    "shares": ["X25519MLKEM768", "x25519", "secp256r1"]
+   },
+   "NeoMutt": {
+    "version": "20211029",
+    "library": "GnuTLS",
+    "tls": "secp256r1",
+    "shares": ["secp256r1", "x25519"]
+   },
+   "Mutt": {
+    "version": "2.1.4",
+    "library": "GnuTLS",
+    "tls": "secp256r1",
+    "shares": ["secp256r1", "x25519"]
+   },
+   "fetchmail": {
+    "version": "6.4.27",
+    "library": "OpenSSL",
+    "tls": "x25519",
+    "shares": ["x25519"]
+   },
+   "isync": {
+    "version": "1.4.4",
+    "library": "OpenSSL",
+    "tls": "x25519",
+    "shares": ["x25519"]
+   }
+  },
+  "Ubuntu 24.04": {
+   "Thunderbird": null,
+   "NeoMutt": {
+    "version": "20231103",
+    "library": "GnuTLS",
+    "tls": "secp256r1",
+    "shares": ["secp256r1", "x25519"]
+   },
+   "Mutt": {
+    "version": "2.2.12",
+    "library": "GnuTLS",
+    "tls": "secp256r1",
+    "shares": ["secp256r1", "x25519"]
+   },
+   "fetchmail": {
+    "version": "6.4.38",
+    "library": "OpenSSL",
+    "tls": "x25519",
+    "shares": ["x25519"]
+   },
+   "isync": {
+    "version": "1.4.4",
+    "library": "OpenSSL",
+    "tls": "x25519",
+    "shares": ["x25519"]
+   }
+  },
+  "Ubuntu 26.04": {
+   "Thunderbird": null,
+   "NeoMutt": {
+    "version": "20260105",
+    "library": "GnuTLS",
+    "tls": "secp256r1",
+    "shares": ["secp256r1", "x25519"]
+   },
+   "Mutt": {
+    "version": "2.2.13",
+    "library": "GnuTLS",
+    "tls": "secp256r1",
+    "shares": ["secp256r1", "x25519"]
+   },
+   "fetchmail": {
+    "version": "6.6.2",
+    "library": "OpenSSL",
+    "tls": "X25519MLKEM768",
+    "shares": ["X25519MLKEM768", "x25519"]
+   },
+   "isync": {
+    "version": "1.5.1",
+    "library": "OpenSSL",
+    "tls": "X25519MLKEM768",
+    "shares": ["X25519MLKEM768", "x25519"]
+   }
+  },
+  "Debian 12": {
+   "Thunderbird": {
+    "version": "153.9.0",
+    "library": "NSS",
+    "tls": "X25519MLKEM768",
+    "shares": ["X25519MLKEM768", "x25519", "secp256r1"]
+   },
+   "NeoMutt": {
+    "version": "20220429",
+    "library": "GnuTLS",
+    "tls": "secp256r1",
+    "shares": ["secp256r1", "x25519"]
+   },
+   "Mutt": {
+    "version": "2.2.12",
+    "library": "GnuTLS",
+    "tls": "secp256r1",
+    "shares": ["secp256r1", "x25519"]
+   },
+   "fetchmail": {
+    "version": "6.4.37",
+    "library": "OpenSSL",
+    "tls": "x25519",
+    "shares": ["x25519"]
+   },
+   "isync": {
+    "version": "1.4.4",
+    "library": "OpenSSL",
+    "tls": "x25519",
+    "shares": ["x25519"]
+   }
+  },
+  "Debian 13": {
+   "Thunderbird": {
+    "version": "153.9.0",
+    "library": "NSS",
+    "tls": "X25519MLKEM768",
+    "shares": ["X25519MLKEM768", "x25519", "secp256r1"]
+   },
+   "NeoMutt": {
+    "version": "20250510",
+    "library": "GnuTLS",
+    "tls": "secp256r1",
+    "shares": ["secp256r1", "x25519"]
+   },
+   "Mutt": {
+    "version": "2.2.13",
+    "library": "GnuTLS",
+    "tls": "secp256r1",
+    "shares": ["secp256r1", "x25519"]
+   },
+   "fetchmail": {
+    "version": "6.4.39",
+    "library": "OpenSSL",
+    "tls": "X25519MLKEM768",
+    "shares": ["X25519MLKEM768", "x25519"]
+   },
+   "isync": {
+    "version": "1.5.1",
+    "library": "OpenSSL",
+    "tls": "X25519MLKEM768",
+    "shares": ["X25519MLKEM768", "x25519"]
+   }
+  },
+  "openSUSE Leap 16.0": {
+   "Thunderbird": {
+    "version": "140.12.0",
+    "library": "NSS",
+    "tls": "X25519MLKEM768",
+    "shares": ["X25519MLKEM768", "x25519", "secp256r1"]
+   },
+   "NeoMutt": {
+    "version": "20260616",
+    "library": "GnuTLS",
+    "tls": "secp256r1",
+    "shares": ["secp256r1", "x25519"]
+   },
+   "Mutt": {
+    "version": "2.2.16",
+    "library": "GnuTLS",
+    "tls": "secp256r1",
+    "shares": ["secp256r1", "x25519"]
+   },
+   "fetchmail": {
+    "version": "6.5.2",
+    "library": "OpenSSL",
+    "tls": "X25519MLKEM768",
+    "shares": ["X25519MLKEM768", "x25519"]
+   },
+   "isync": {
+    "version": "1.4.4",
+    "library": "OpenSSL",
+    "tls": "X25519MLKEM768",
+    "shares": ["X25519MLKEM768", "x25519"]
+   }
+  },
+  "Fedora 45": {
+   "Thunderbird": {
+    "version": "162.0",
+    "library": "NSS",
+    "tls": "X25519MLKEM768",
+    "shares": ["X25519MLKEM768", "x25519", "secp256r1"]
+   },
+   "NeoMutt": {
+    "version": "20260616",
+    "library": "GnuTLS",
+    "tls": "X25519MLKEM768",
+    "shares": ["X25519MLKEM768", "secp256r1"]
+   },
+   "Mutt": {
+    "version": "2.4.3",
+    "library": "GnuTLS",
+    "tls": "X25519MLKEM768",
+    "shares": ["X25519MLKEM768", "secp256r1"]
+   },
+   "fetchmail": {
+    "version": "6.6.10",
+    "library": "OpenSSL",
+    "tls": "X25519MLKEM768",
+    "shares": ["X25519MLKEM768", "x25519"]
+   },
+   "isync": {
+    "version": "1.5.1",
+    "library": "OpenSSL",
+    "tls": "X25519MLKEM768",
+    "shares": ["X25519MLKEM768", "x25519"]
+   }
+  }
+ }
 }
