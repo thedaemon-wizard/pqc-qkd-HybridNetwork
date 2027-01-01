@@ -3,10 +3,10 @@ import type { ReplayStep } from "../replay/replay";
 import type { V3 } from "./polarisation";
 
 /**
- * How two working cables on the floor of the Mediterranean turn the polarisation, measured for more than a year, and what a receiver would read wrong that took the
+ * How five working lines on the floor of the Mediterranean turn the polarisation, measured for more than a year, and what a receiver would read wrong that took the
  * turn back once and then left its setting alone. tools/polarisation-drift/undersea.py writes the numbers; checklist row 4.4d.18.
  */
-export const SEA_LINES = ["athens-chania", "marseille-genoa"] as const;
+export const SEA_LINES = ["athens-chania", "marseille-genoa", "golfo-aranci-rome", "haifa-catania", "tel-aviv-catania"] as const;
 export type SeaLineId = (typeof SEA_LINES)[number];
 /** cos(half the angle), and sin(half the angle) times the axis of a turn of the sphere. */
 type Turn = readonly [number, number, number, number];
@@ -39,6 +39,8 @@ export const ageInWords = (minutes: number) => minutes < 60 ? `${minutes} minute
 
 /** The first hour after which the mean error is over the 11 % up to which an ideal BB84 makes key. */
 export const pastLimit = (line: SeaLineId) => data.lines[line].by_hour.findIndex((e) => e > 11) + 1;
+/** The hours after which the error is smaller than one hour before and after. */
+export const dips = (hours: readonly number[]) => hours.flatMap((e, i) => (i > 0 && i < hours.length - 1 && e < hours[i - 1] && e < hours[i + 1] ? [i + 1] : []));
 /** Two days, hour by hour. */
 export function seaSteps(line: SeaLineId): ReplayStep[] {
   const { turns } = data.lines[line].replay;

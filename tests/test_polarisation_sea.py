@@ -130,13 +130,27 @@ def test_the_table_and_the_sentences_of_the_document_are_what_the_two_files_give
     want = [[name, *(says(next(r[1] for r in x["error"] if r[0] == m)) for x in sea.values()),
              *(says(next((r[1] for r in x["error"] if r[0] == 60 * m), None)) for x in land.values())] for name, m in ages.items()]
     assert rows == want
-    athens, marseille = sea.values()
+    athens, marseille, rome, haifa, tel = sea.values()
     text = " ".join(section.split())
-    for n in (f"{athens['days_without_readings']:.0f} and {marseille['days_without_readings']:.0f} days in all", f"{marseille['jumps']['number']} minutes", f"{marseille['jumps']['on_weekdays']} of them on weekdays", f"is {marseille['jumps']['hour_without']:.2f} %", f"60 days on the first line and for {marseille['longest_without_days']:.0f}",
-              f"lowest after {228 + athens['ten_days_on'].index(min(athens['ten_days_on']))} hours", f"{athens['single'][0][1]:.2f} % and {marseille['single'][0][1]:.3f} %",
-              f"greatest after 13 hours, {max(athens['by_hour'][:24]):.1f} %", f"June it is {athens['by_month'][5][0]:.1f} %, in January {athens['by_month'][0][0]:.1f} %", f"{athens['days']:.0f} and {marseille['days']:.0f} days"):
+
+    def each(f):
+        return [f(x) for x in sea.values()]
+
+    lost, longest, noise = each(lambda x: x["days_without_readings"]), each(lambda x: x["longest_without_days"]), each(lambda x: x["single"][0][1])
+    past = [next(h for h, e in enumerate(x["by_hour"], 1) if e > 11) for x in sea.values()]
+    hours = haifa["by_hour"]
+    dips = [i + 1 for i in range(1, 71) if hours[i] < min(hours[i - 1], hours[i + 1])]
+    for n in (f"left out, {min(lost):.0f} to {max(lost):.0f} days of a file", f"at the longest for {min(longest):.0f} to {max(longest):.0f} days", f"the {marseille['longest_without_days']:.0f} days between Marseille and Genoa",
+              f"{marseille['jumps']['number']} minutes", f"{marseille['jumps']['on_weekdays']} of them on weekdays", f"Rome {rome['jumps']['number']} and {rome['jumps']['on_weekdays']}.",
+              f"is {marseille['jumps']['hour_without']:.2f} % and {rome['jumps']['hour_without']:.1f} %", f"passed after {', '.join(map(str, past[:4]))} and {past[4]} hours",
+              f"lowest after {228 + athens['ten_days_on'].index(min(athens['ten_days_on']))} hours", f"{min(noise):.3f} % to {max(noise):.2f} % of the bits",
+              f"greatest after 13 hours, {max(athens['by_hour'][:24]):.1f} %", f"June it is {athens['by_month'][5][0]:.1f} %, in January {athens['by_month'][0][0]:.1f} %",
+              f"{min(each(lambda x: x['days'])):.0f} to {max(each(lambda x: x['days'])):.0f} days",
+              f"rises to {max(hours[:12]):.1f} % after {hours.index(max(hours[:12])) + 1} hours and dips after {dips[0]}, {dips[1]} and {dips[2]}, the first time to {hours[dips[0] - 1]:.1f} %",
+              f"from Tel Aviv the return is weaker, to {tel['by_hour'][18]:.1f} % after 19 hours", f"from the first to the third it is twice {(dips[2] - dips[0]) / 2} hours",
+              f"{23.9345 / 2 / math.sin(math.radians(37.5)):.1f} hours at the latitude of Catania"):
         assert n in text, n
-    assert athens["by_hour"].index(max(athens["by_hour"][:24])) == 12
+    assert athens["by_hour"].index(max(athens["by_hour"][:24])) == 12 and len(dips) == 3
 
 
 @pytest.mark.skipif("POLARISATION_SEA_DATA" not in os.environ, reason="POLARISATION_SEA_DATA does not name the directory of the published files")

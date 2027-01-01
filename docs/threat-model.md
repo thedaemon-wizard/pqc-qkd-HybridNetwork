@@ -140,7 +140,14 @@ each under stated hardware assumptions and none of them a demonstration:
 
 The secp256k1 figures are a proxy for P-256 and Curve25519, not an estimate for
 them: Shor's cost is of the same order for any prime-field curve of that size,
-but the circuits were built for secp256k1. Cain et al. is the one row computed for
+but the circuits were built for secp256k1. For P-256 one audit has tested that
+([arXiv:2612.44965](https://arxiv.org/abs/2612.44965), 2026-12-28, a preprint). It costs
+20 circuits of 11 studies under one surface-code model. In its two matched pairs P-256,
+with circuits made for any prime, needs at most 4 % more physical qubits than secp256k1
+and 1.45 to 1.93 times the expected runtime. It covers neither Curve25519 nor the machines
+of the last three rows. In that model Babbush et al.'s fewer than half a million qubits need a
+leaner layout, a looser fault budget or denser storage than its default, under which their
+low-qubit circuit takes 543 000. Cain et al. is the one row computed for
 P-256 itself and the lowest physical count here. None of this dates a CRQC. It
 does say that the elliptic-curve halves of both lanes are no harder a target
 than RSA-2048 on current preprints (Cain et al. put RSA-2048 one to two orders

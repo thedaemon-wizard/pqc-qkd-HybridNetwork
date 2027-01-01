@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
-"""Writes the measured turning behind /bb84's "On the sea floor the same setting lasts for hours" (checklist row 4.4d.18).
+"""Writes the measured turning behind /bb84's "On undersea lines the same setting lasts from an hour to a day" (checklist row 4.4d.18).
 
     .venv/bin/python -I tools/polarisation-drift/undersea.py --data DIR [--write]
 
-DIR holds two published files of 3.2 and 3.4 GB, which are not in this repository; their MD5 is pinned below:
-  2025-04-29T000000Z-2026-07-01T000000Z_CHA_ATH.mat   the line from Athens to Chania on Crete, read at Chania
-  2025-03-01T000000Z-2026-07-01T000000Z_GEN_MAR.mat   the line from Marseille to Genoa, read at Genoa
+DIR holds the five published files, of 3.2 to 3.9 GB each, which are not in this repository; their MD5 is pinned below. Each is of a line under the Mediterranean, named
+here after its two ends, and was read at the second: Athens to Chania on Crete, Marseille to Genoa, Golfo Aranci on Sardinia to Rome, Haifa to Catania and Tel Aviv to Catania.
 A. Mecozzi, "Data to reproduce the figures in the Optica paper ...", Zenodo (2026), https://doi.org/10.5281/zenodo.21397470, CC BY 4.0, version 2.
 
-The transponders of two working submarine cables carry live traffic, and to read it they work out how the line turns the polarisation: the cable, its amplifiers,
-its parts on land and the two ends together. The files have a reading every half second, of which a quarter or so repeat the one before. They hold the turn as a vector: its direction is the axis on the Poincare sphere, its length the angle (Jones.m in the same record). The record's text
-says that they hold Jones matrices; the files read on 2027-01-01 held this vector.
+The transponders of these working submarine cables carry live traffic, and to read it they work out how the line turns the polarisation: the cable, its amplifiers,
+its parts on land and the two ends together. The files have a reading every half second, of which an eighth to three tenths repeat the one before. They hold the turn as a vector: its direction is the axis on the
+Poincare sphere, its length the angle (Jones.m in the same record). The record's text says that they hold Jones matrices; the files read on 2027-01-01 held this vector.
 
-In places the files go on with the last turn, unchanged, and do not say so: mostly for an hour or two, for 60 days from 13 November 2025 on the first line, where
-the article's spectra end, and for 43 days from 27 August on the second, whose cable was cut by the article's account, and for ten more from 10 June 2026. Readings
+In places the files go on with the last turn, unchanged, and do not say so: for minutes or hours, for 60 days from 13 November 2025 on the line to Chania, where
+the article's spectra end, for 43 days from 27 August on the one to Genoa, whose cable was cut by the article's account, for 40 from 1 November on the one from Tel Aviv and for 32 from 3 April 2026 on the one from Haifa. Readings
 that repeat one turn for more than a minute are left out here as not measured; any limit from ten seconds to an hour gives nearly the same.
 
 A receiver that took the whole turn back at one moment and then left its setting alone would, when a further turn by the angle A has come, read (1 - cos A)/3
@@ -40,6 +39,9 @@ OUT = Path(__file__).resolve().parents[2] / "services/webui-frontend/src/lib/sim
 FILES = {
     "athens-chania": ("2025-04-29T000000Z-2026-07-01T000000Z_CHA_ATH.mat", "8edf340643d924956a197b0103279d94"),
     "marseille-genoa": ("2025-03-01T000000Z-2026-07-01T000000Z_GEN_MAR.mat", "05e292f9cc79b9cecb08c83a33ec1127"),
+    "golfo-aranci-rome": ("2025-05-27T000000Z-2026-07-01T000000Z_ROM_GAR.mat", "ab801837d8e49b7aea513e8eaeae74b0"),
+    "haifa-catania": ("2025-04-20T000000Z-2026-07-01T000000Z_CAT_HAI.mat", "973bae7a3eb414c3f4c199ef3ea3d01e"),
+    "tel-aviv-catania": ("2025-03-03T000000Z-2026-07-01T000000Z_CAT_TAV.mat", "16dd5f2229110296b322d579409f5ccc"),
 }
 MINUTE, HOUR, DAY = 1, 60, 1440   # in minutes, as the turns are kept
 AGES = [1, 2, 5, 10, 20, 30, 60, 120, 240, 360, 480, 720, 1080, 1440, 2160, 2880, 4320, 10080, 43200]

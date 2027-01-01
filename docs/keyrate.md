@@ -1257,39 +1257,48 @@ That is a reading: the records do not say how the fibre is laid. It also takes t
 swing, the span hangs four times as far. `/bb84` draws such a span (`src/lib/three/spanScene.ts`): its $`d`$ belongs to the chosen pace and is to scale with the poles, and it swings with the
 part of the measured minute at that pace, found by least squares (`swayAt`). That part is 5 % of the motion of the minute on the line to Erfurt at 0.17 Hz and 19 % on the other line at 0.44 Hz, and less at the faster paces. How long the spans are and how far they swing is not known.
 
-### 9.13 The same setting on two undersea lines
+### 9.13 The same setting on five undersea lines
 
-Two cables of the Mediterranean give the other extreme, Athens to Chania and Marseille to Genoa (A. Mecozzi, doi:10.5281/zenodo.21397470, CC BY 4.0). Their transponders carry live traffic, and to read
-it they work out how the line turns the polarisation; the record has that for 439 and 485 days. They see the whole turn $`R`$ of the sphere, where the polarimeter of section 9.11 saw one state. Let Bob
+Five lines under the Mediterranean give the other extreme (A. Mecozzi, doi:10.5281/zenodo.21397470, CC BY 4.0). Their transponders carry live traffic, and to read
+it they work out how the line turns the polarisation; the record has that for 400 to 485 days. They see the whole turn $`R`$ of the sphere, where the polarimeter of section 9.11 saw one state. Let Bob
 take the turn $`R_0`$ back and keep that setting. When the line has come to $`R_t`$, what is left is $`R_0^{-1} R_t`$, a turn by some angle $`A`$, and on average over every state that could be sent he reads
 
 ```math
 w = \frac{1}{2} \left( 1 - \frac{\operatorname{tr} R_0^{-1} R_t}{3} \right) = \frac{1 - \cos A}{3}
 ```
 
-of the bits wrong. `tools/polarisation-drift/undersea.py` averages the turns over each minute and keeps $`w`$ by the age of the setting:
+of the bits wrong; if the turn has become any whatever, that is a half. `tools/polarisation-drift/undersea.py` averages the turns over each minute and keeps $`w`$ by the age of the setting:
 
-| Setting is this old | Athens to Chania | Marseille to Genoa | Sundhausen to Erfurt | Sundhausen to Nordhausen |
-|---|---|---|---|---|
-| 5 minutes | 0.11 % | 0.17 % | 11.7 % | 11.6 % |
-| 1 hour | 1.4 % | 0.89 % | 42.4 % | 39.1 % |
-| 12 hours | 18.5 % | 7.0 % | | |
-| 24 hours | 8.2 % | 9.7 % | | |
-| 30 days | 48.2 % | 46.9 % | | |
+| Setting is this old | Athens to Chania | Marseille to Genoa | Golfo Aranci to Rome | Haifa to Catania | Tel Aviv to Catania | Sundhausen to Erfurt | Sundhausen to Nordhausen |
+|---|---|---|---|---|---|---|---|
+| 5 minutes | 0.11 % | 0.17 % | 1.5 % | 0.25 % | 0.49 % | 11.7 % | 11.6 % |
+| 1 hour | 1.4 % | 0.89 % | 8.2 % | 10.0 % | 13.5 % | 42.4 % | 39.1 % |
+| 12 hours | 18.5 % | 7.0 % | 28.5 % | 46.9 % | 48.7 % | | |
+| 24 hours | 8.2 % | 9.7 % | 33.0 % | 45.1 % | 48.4 % | | |
+| 30 days | 48.2 % | 46.9 % | 50.2 % | 49.9 % | 50.0 % | | |
 
-Four things bear on these numbers.
+On average 11 % are passed after 6, 28, 3, 2 and 1 hours on the five. Four things bear on these numbers.
 
-1. **Repeated values.** In places the files go on with the last turn and do not say so, mostly for an hour or two, and once for 60 days on the first line and for 43 on the second, whose cable was cut by the
-   article's account. Counted as measured, they would be weeks without an error. Readings that repeat one turn for more than a minute are left out, 66 and 55 days in all.
-2. **Noise.** By single readings 0.80 % and 0.025 % of the bits would be wrong half a second after the setting. The mean of a minute takes most of that out, and with it whatever the line does within a minute.
+1. **Repeated values.** In places the files go on with the last turn and do not say so, for minutes or hours and at the longest for 13 to 60 days; by the article's account
+   the 43 days between Marseille and Genoa were a cut cable. Counted as measured, they would be weeks without an error. Readings that repeat one turn for more than a minute are left out, 38 to 66 days of a file.
+2. **Noise.** By single readings 0.025 % to 0.80 % of the bits would be wrong half a second after the setting. The mean of a minute takes most of that out, and with it whatever the line does within a minute.
    How much of it is the receiver's the record does not say.
 3. **The whole line.** The turn is that of the fibre on the sea floor, the parts on land, the amplifiers and both ends. No QKD could run through the amplifiers, which keep no state of a single photon.
-4. **Jumps.** Between Marseille and Genoa there are 832 minutes after each of which more than 5 % would be read wrong, 815 of them on weekdays. Without the hours that have one the error after an hour is 0.39 %.
+4. **Jumps.** Between Marseille and Genoa there are 832 minutes after each of which more than 5 % would be read wrong, 815 of them on weekdays, and between Golfo Aranci and Rome 862 and 823. Without the
+   hours that have one the error after an hour is 0.39 % and 7.5 %.
 
-Within the first day the error between Athens and Chania is greatest after 13 hours, 18.6 %, and lowest again after 24; around the tenth day it is lowest after 240 hours. With the tides of the moon it would
-dip after 12.4 or 24.8 hours, and so after 248. Twelve hours after a setting made in June it is 29.0 %, in January 8.9 %. That speaks for the warmth of the day on the parts of the line on land and in shallow
-water, which is a reading and not a measurement. The authors of the record put the daily events on this line down to tides of the solid Earth (Optica 13, 786 (2026)). Between Marseille and Genoa there
-is no such return.
+On three of the lines the error comes back with time.
+
+- **The sun's.** Within the first day the error between Athens and Chania is greatest after 13 hours, 18.6 %, and lowest again after 24; around the tenth day it is lowest after 240 hours. With the tides of the
+  moon it would dip after 12.4 or 24.8 hours, and so after 248. Twelve hours after a setting made in June it is 29.0 %, in January 8.9 %, and then a day does not bring it back. That speaks for the warmth of the day on the parts of the line on land and in
+  shallow water, which is a reading and not a measurement. The authors of the record put the daily pulses of this line near 0.5 mHz down to tides of the solid Earth, and its slow changes, which are
+  what is counted here, to the local tides (Optica 13, 786 (2026)).
+- **That of currents which the Earth turns.** From Haifa the error rises to 48.0 % after 9 hours and dips after 19, 38 and 58, the first time to 30.5 %; from Tel Aviv the return is weaker, to 41.4 % after 19 hours. The article has a period of
+  19.8 hours in the spectrum of the line from Haifa and reads it as inertial currents, which the rotation of the Earth turns round in $`T = 2\pi / (2 \Omega \sin\varphi)`$, 19.7 hours at the latitude of Catania. The dips come
+  somewhat earlier than its multiples, as the line drifts on meanwhile; from the first to the third it is twice 19.5 hours, counted in whole hours, which does not tell 19.7 from 19.8. They are found here by another way, and on the line from Tel Aviv as well. By the article
+  the sediment on the seabed there couples both cables strongly to the ground and makes much noise at very low frequencies.
+
+Between Marseille and Genoa and between Golfo Aranci and Rome the mean shows no return. On the line to Rome the article found swings of 2.03 hours and reads them as the water between Italy and Sardinia going to and fro.
 
 ---
 
