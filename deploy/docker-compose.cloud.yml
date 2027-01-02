@@ -109,7 +109,8 @@ services:
     container_name: kme-relay
     # It only passes requests on: no capability, and nothing to write to (tests/test_containers_have_only_the_rights_they_use.py).
     read_only: true
-    tmpfs: [/config, /data]
+    tmpfs: ["/config:mode=1777", "/data:mode=1777"]
+    user: "10001:10001"
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped

@@ -16,4 +16,7 @@ COPY --from=build /app/dist /usr/share/nginx/html
 # nginx serves everything there.
 COPY --from=build /app/dist-licences /usr/share/licenses/npm/
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Not as root: nginx keeps its temporary files and its pid where its own user may write, and Docker lets any user of a container take port 80.
+RUN sed -i "/^user /d" /etc/nginx/nginx.conf && chown -R nginx /var/cache/nginx /run
+USER nginx
 EXPOSE 80

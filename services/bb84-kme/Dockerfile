@@ -173,6 +173,11 @@ COPY services/webui-frontend/src/lib/sim/etsi004SpecV211.json ./app/etsi004SpecV
 ENV ETSI004_SPEC_FILE=/app/app/etsi004SpecV211.json
 RUN python -c "from app.etsi004_spec import load_spec; s = load_spec(); print('etsi004 spec', s['version'], len(s['transitions']), 'transitions')"
 
+# Not as root: a user without any rights, which owns what the service writes. A new volume takes the owner over from these folders; for one that
+# is there already see docs/BUILD.md, "Volumes from before".
+RUN install -d -o 10001 -g 10001 /var/log/pqcqkd /var/lib/bb84
+ENV HOME=/tmp
+USER 10001:10001
 EXPOSE 8080
 
 HEALTHCHECK --interval=5s --timeout=3s --retries=12 --start-period=5s \

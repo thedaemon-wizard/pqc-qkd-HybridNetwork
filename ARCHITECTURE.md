@@ -38,7 +38,7 @@
 | `bob` | `docker-compose.yml` | `nodes/alice/Dockerfile` (same image) | qkd-net, wan-net | NET_ADMIN, `/dev/net/tun` |
 | `webui-backend` | `docker-compose.yml` | `services/webui-backend/` | mgmt-net, qkd-net, status-net (with the proxy overlay mgmt-net, status-net, backend-net: it reads the KMEs through `kme-relay`) | none; no Docker socket and no Docker SDK |
 | `stack-status` | `docker-compose.yml` | `services/stack-status/Dockerfile` | status-net | the Docker socket, mounted read-only as a file (the Docker API behind it is not read-only); read-only root filesystem, every capability dropped, no published port |
-| `webui-frontend` | `docker-compose.yml` | `services/webui-frontend/` | mgmt-net | CHOWN, SETGID, SETUID, for nginx's workers |
+| `webui-frontend` | `docker-compose.yml` | `services/webui-frontend/` | mgmt-net | none |
 | `pqc-validator` | `docker-compose.yml` | `services/pqc-validator/Dockerfile` | mgmt-net, qkd-net (backend-net only with the proxy overlay) | none; no published port |
 | `alice-ipsec` | `docker-compose.strongswan.yml` (`ipsec`) | `nodes/strongswan/Dockerfile` | qkd-net, wan-net | NET_ADMIN |
 | `bob-ipsec` | `docker-compose.strongswan.yml` (`ipsec`) | `nodes/strongswan/Dockerfile` (same image) | qkd-net, wan-net | NET_ADMIN |

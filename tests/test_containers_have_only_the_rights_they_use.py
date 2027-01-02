@@ -2,7 +2,8 @@
 
 Until 2027-01-02 the VPN nodes had SYS_MODULE. It lets a container load code into the kernel of its host, and nothing in them called it: the kernel
 loads its own WireGuard and ESP modules when a tunnel is set up. The services behind the pages had Docker's default set, and used none of it. What is
-left was found by taking the rights away one at a time, on Docker Engine 29: ports below 1024 and ping need none there.
+left was found by taking the rights away one at a time, on Docker Engine 29: ports below 1024 and ping need none there. Since the same week the services
+are not root either.
 """
 from pathlib import Path
 
@@ -10,14 +11,8 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-#: capability -> why a container has it
-REASONS = {
-    "NET_ADMIN": "sets up its tunnels",
-    "CHOWN": "nginx gives its folders to the user of its workers",
-    "SETGID": "nginx's workers run as a user of their own",
-    "SETUID": "nginx's workers run as a user of their own",
-}
-ALLOWED = {**dict.fromkeys(("alice", "bob", "charlie", "alice-ipsec", "bob-ipsec"), {"NET_ADMIN"}), "webui-frontend": {"CHOWN", "SETGID", "SETUID"}}
+#: The VPN nodes set up their tunnels; nothing else has a capability.
+ALLOWED = dict.fromkeys(("alice", "bob", "charlie", "alice-ipsec", "bob-ipsec"), {"NET_ADMIN"})
 #: They write nowhere but into their volumes.
 READ_ONLY = {"bb84-kme-a", "bb84-kme-b", "webui-backend", "webui-frontend", "pqc-validator", "stack-status", "qkdnetsim-kme", "kme-relay"}
 
@@ -50,8 +45,20 @@ def test_a_container_drops_every_right_it_does_not_use(name):
     assert bool(s.get("read_only")) == (name in READ_ONLY), name
 
 
-def test_each_capability_has_its_reason_and_none_reaches_the_kernel():
-    assert set().union(*ALLOWED.values()) == set(REASONS)
+#: Images whose containers start as root, and why.
+AS_ROOT = {"nodes/alice": "sets up tunnels", "nodes/strongswan": "sets up tunnels", "services/stack-status": "the Docker socket belongs to root on the host"}
+
+
+def test_the_services_are_not_root():
+    """The last USER of an image is the one its container starts as. The two TLS demo images are no part of the stack's own services."""
+    for f in sorted([*ROOT.glob("nodes/*/Dockerfile"), *ROOT.glob("services/*/Dockerfile")]):
+        users = [x.split()[1] for x in f.read_text(encoding="utf-8").splitlines() if x.startswith("USER ")]
+        name = str(f.parent.relative_to(ROOT))
+        assert bool(users and users[-1].split(":")[0] not in ("0", "root")) != (name in AS_ROOT), f"{name}: USER {users[-1:]}"
+    assert services()["kme-relay"]["user"] == "10001:10001"
+
+
+def test_no_container_can_reach_the_kernel():
     for f in ROOT.glob("**/docker-compose*.yml"):
         if "submodules" not in f.parts:
             lines = [x for x in f.read_text(encoding="utf-8").splitlines() if not x.lstrip().startswith("#")]
