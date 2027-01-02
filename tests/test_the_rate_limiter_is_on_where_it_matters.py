@@ -29,8 +29,12 @@ configuration the public host does not run.
 """
 from __future__ import annotations
 
+import importlib
 import pathlib
 import re
+
+from conftest import load_service_app
+from fastapi.testclient import TestClient
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 BACKEND = REPO / "services" / "webui-backend" / "app" / "main.py"
@@ -107,6 +111,27 @@ def test_the_limiter_still_has_its_bucket_arithmetic():
     body = src[i:i + 2500]
     for token in ("DEMO_RATE_MAX", "DEMO_RATE_WINDOW_S", "429", "_rate_state"):
         assert token in body, f"{token} is missing from the limiter"
+
+
+def test_the_limiter_refuses_when_the_bucket_is_empty_and_lets_reading_go_on(monkeypatch):
+    """The tests above read the source. A limit that is never reached passes all of them: this one asks.
+
+    Found on 2027-01-02 by putting that fault in: no test of the repository saw it.
+    """
+    load_service_app("webui-backend", "webui_backend_app")
+    main = importlib.import_module("webui_backend_app.main")
+    monkeypatch.setattr(main, "DEMO_RATE_MAX", 3)
+    monkeypatch.setattr(main, "_rate_state", {})
+    clock = [1000.0]
+    monkeypatch.setattr(main.time, "monotonic", lambda: clock[0])
+    client = TestClient(main.app)
+    # a path that no route serves: what is asked about is the limiter alone, which stands before the routes
+    answers = [getattr(client, verb)("/api/nothing-here").status_code for verb in ("post", "put", "patch", "delete", "post")]
+    assert 429 not in answers[:3], answers
+    assert answers[3:] == [429, 429], answers
+    assert client.get("/api/health").status_code == 200
+    clock[0] += main.DEMO_RATE_WINDOW_S / 3 + 0.1  # one token has come back, and not two
+    assert [client.post("/api/nothing-here").status_code == 429 for _ in range(2)] == [False, True]
 
 
 def test_the_env_var_names_are_unchanged():

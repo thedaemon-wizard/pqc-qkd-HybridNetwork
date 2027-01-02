@@ -25,3 +25,6 @@
 *.woff2 -text
 # Little-endian float64 arrays (the /physics TNO copy's coefficients and its test points).
 *.f64   -text
+
+# ETSI's files, byte for byte: the id of the folder is that of the tree of ETSI's commit, and CI compares it
+tools/etsi-gs015/* -text

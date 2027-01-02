@@ -87,6 +87,7 @@ def test_the_scanner_fires_on_each_category(probe_registered):
         {"id": "shape-a", "text": _SHAPES[0]},
         {"id": "shape-b", "text": _SHAPES[1]},
         {"id": "attribution", "text": "Generated with an assistant"},
+        {"id": "trailer", "text": "Co-authored-by: somebody"},
         {"id": "address", "text": "reachable at 203.0.113.9"},  # PUBGUARD-ALLOW
     ]
     code, out = _run(samples, probe_registered)

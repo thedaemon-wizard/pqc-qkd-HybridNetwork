@@ -4322,9 +4322,35 @@ def values_shipped(t: Tabs, bad: list[str]) -> str:
     asked = lambda c: "not tried" if not c else c["name"] + (f": {c['needs']}" if c["needs"] else "")  # noqa: E731
     mailers = {f"{n}, {what}": m for n, of in given["mail"].items() for what, m in of.items() if m}
     want = [[[f"{n}: {s['version']}", ready(s), asked(s["client"]), *trips(s)] for n, s in given["servers"].items()], [[f"{n}: {s['version']}", ready(s), *trips(s)] for n, s in mailers.items()],
-            [[f"{n}: {v['version']}", *(f"{v['trips'][m]} round trips" for m in marks)] for n, v in given["openvpn"].items()]]
-    got = t.js("['Server given the certificate', 'Mail server given the certificate', 'OpenVPN on'].map((first) => [...document.querySelectorAll('#tls-panel-shipped table')].filter((x) => x.rows[0].cells[0].innerText === first).flatMap((x) => [...x.tBodies[0].rows].map((r) => [...r.children].map((c) => c.innerText.trim()))))")
+            [[f"{n}: {v['version']}", *(f"{v['trips'][m]} round trips" for m in marks)] for n, v in given["openvpn"].items()],
+            [[n, *("yes" if c[by] else "no" for by in ("from_mldsa", "from_ecdsa"))] for n, c in [*((f"{n}: {c['version']}", c) for n, c in given["runtimes"].items()), *((f"{n}: curl and Python", of["curl"]) for n, of in given["systems"].items())]]]
+    got = t.js("['Server given the certificate', 'Mail server given the certificate', 'OpenVPN on', 'Client that checks the certificate'].map((first) => [...document.querySelectorAll('#tls-panel-shipped table')].filter((x) => x.rows[0].cells[0].innerText === first).flatMap((x) => [...x.tBodies[0].rows].map((r) => [...r.children].map((c) => c.innerText.trim()))))")
     bad += [f"a table of certificates: {a}, not {b}" for g, w in zip(got, want, strict=True) for a, b in zip(g + [None] * len(w), w, strict=False) if a != b]
+    trust = json.loads((SRC / "lib" / "tls" / "trustStores.json").read_text(encoding="utf-8"))
+    kinds = (("ECDSA P-256",), ("ECDSA P-384", "ECDSA P-521"), ("RSA 2048", "RSA 3072", "RSA 4096"))
+    want = [[f"{n}: {s['version']}" if s["version"] else n, *(str(sum(s["keys"].get(k, 0) for k in of)) for of in kinds), "0"] for n, s in trust["stores"].items()]
+    got = t.js("[...document.querySelectorAll('#tls-panel-shipped table')].filter((x) => x.rows[0].cells[0].innerText === 'List, and its version').flatMap((x) => [...x.tBodies[0].rows].map((r) => [...r.children].map((c) => c.innerText.trim())))")
+    bad += [f"the lists of authorities: {a}, not {b}" for a, b in zip(got + [None] * len(want), want, strict=False) if a != b]
+    drawn = t.js("[...document.querySelectorAll('#tls-trust-stores [data-authority]')].map((g) => [g.dataset.authority, Math.round(g.lastElementChild.getBoundingClientRect().right)])")
+    if [n for n, _ in drawn] != list(dict.fromkeys(x["name"] for x in trust["p256"].values())) or sorted(drawn, key=lambda x: x[1]) != sorted(drawn, key=lambda x: (next(w["until"] for w in trust["p256"].values() if w["name"] == x[0]), x[1])):
+        bad.append(f"the authorities with P-256 are drawn as {drawn}")
+    # A reader's own chain: the example is read as soon as it stands in the box, and the box can be emptied.
+    own = "(() => { const p = document.querySelector('[data-testid=\"own-chain\"]'); return [p.innerText, [...p.parentElement.querySelectorAll('tbody tr')].map((r) => [...r.cells].map((c) => c.innerText.trim()))]; })()"
+    press = "(name) => { [...document.querySelectorAll('#tls-panel-shipped button')].find((b) => b.textContent === name).click(); }"
+    t.js(f"({press})('Fill in an example')")
+    said, rows = until(t, own, lambda x: x[1])
+    if not said.startswith("Example Issuing CA 1 has a key of ECDSA P-256.") or [r[1:4] for r in rows] != [["shop.example (a server)", "Example Issuing CA 1", "ECDSA P-256"], ["Example Issuing CA 1 (an authority)", "Example Root", "ECDSA P-256, of an authority"]]:
+        bad.append(f"the example chain reads {said!r}, {rows}")
+    t.js(f"({press})('Clear')")
+    if (after := until(t, own, lambda x: not x[1])) != ["Nothing pasted yet.", []]:
+        bad.append(f"after Clear the chain's part says {after}")
+    # ... and a private key does not stay in it, nor anything that came with it.
+    typed = "(text) => { const b = document.querySelector('[aria-label=\"Certificates of your site\"]'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(b, text); b.dispatchEvent(new Event('input', {bubbles: true})); }"
+    t.js(f"({typed})({json.dumps('-----BEGIN CERTIFICATE-----  PuTTY-User-Key-File-3: AAAA')})")
+    said, left = until(t, "[document.querySelector('[data-testid=\"own-chain\"]').innerText, document.querySelector('[aria-label=\"Certificates of your site\"]').value]", lambda x: "private key" in x[0])
+    if "Nothing was read" not in said or left:
+        bad.append(f"with a private key the chain's part says {said!r}, and {len(left)} characters stay in the box")
+    t.js(f"({press})('Fill in an example')")
     for n, s in {**given["servers"], **mailers}.items():
         use(t, "select", "Server that is given the certificate", bad, n)
         for m in marks if s["takes"] else marks[-1:]:
@@ -4334,7 +4360,7 @@ def values_shipped(t: Tabs, bad: list[str]) -> str:
             n_trips, packets = s["answers"].get(m, (0, 0))[:2]
             if drawn != packets or (f"after {'one round trip' if n_trips == 1 else f'{n_trips} round trips'}." not in said if packets else not said.startswith("Not taken: ")):
                 bad.append(f"{n} with {m}: {drawn} packets drawn of {packets}, and it says {said!r}")
-    return f"{len(record['pairs'])} pairs of systems, {len(programs)} programs, {len(servers)} servers, {len(ends) ** 2} ways of a mail, {len(fetched)} programs that read it, certificates for {len(given['servers']) + len(mailers)} servers"
+    return f"{len(record['pairs'])} pairs of systems, {len(programs)} programs, {len(servers)} servers, {len(ends) ** 2} ways of a mail, {len(fetched)} programs that read it, certificates for {len(given['servers']) + len(mailers)} servers, {len(given['runtimes']) + len(given['systems'])} clients that check one, and {len(trust['stores'])} lists of authorities"
 
 
 #: What /protocol-lab has for a run (row 4.4c.2), in free play and, below it, in a cited scenario.

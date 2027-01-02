@@ -1,10 +1,10 @@
 import type { FlightStep, Packet } from "./bothEnds";
 import record from "./serverCertificates.json";
-import { libraryHasKem, SERVERS, SHIPPED, SYSTEMS, type Server, type System } from "./shippedPairs";
+import { libraryHasKem, PROGRAMS, SERVERS, SHIPPED, SYSTEMS, type Program, type Server, type System } from "./shippedPairs";
 
 /**
- * Which servers take a certificate signed with ML-DSA, and how the first answer then travels over a line of 100 ms. The record is measured by
- * tools/shipped-pairs/certificates.py, which a scheduled job runs again every week (checklist row 4.4m.8). Nothing here is calculated: the figure draws the
+ * Which servers take a certificate signed with ML-DSA, how the first answer then travels over a line of 100 ms, and which clients can check it. The record is measured by
+ * tools/shipped-pairs/certificates.py, which a scheduled job runs again every week (checklist rows 4.4m.8 and 4.4m.9). Nothing here is calculated: the figure draws the
  * server's packets as they were counted, and the ClientHello as one.
  */
 export const SIGNATURES = ["ECDSA P-256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] as const;
@@ -12,9 +12,11 @@ export type Signature = (typeof SIGNATURES)[number];
 /** Round trips until the client is connected, the answer's packets, those of them that the first round trip brings, and its bytes. */
 export type Answer = readonly [trips: number, packets: number, first: number, bytes: number];
 interface Client { name: string; works: boolean; needs: string | null; says?: string }
-export interface Taken { version: string; library?: string | null; takes: boolean; needs?: string | null; client?: Client | null; answers: Partial<Record<Signature, Answer>>; names_root?: Answer }
+export interface Taken { version: string; library?: string | null; takes: boolean; needs?: string | null; client?: Client | null; answers: Partial<Record<Signature, Answer>>; names_root?: Answer; /** PostgreSQL: a login with a password goes through, bound to the connection, where an authority with ECDSA has signed the certificate. */ login_by_ecdsa?: boolean }
+/** Whether a client takes a server's ML-DSA-65 key from OpenSSL's server, by the signature of the authority that it was given. */
+export interface Checks { from_mldsa: boolean; from_ecdsa: boolean }
 type Mail = "Postfix" | "Exim" | "Dovecot";
-export const CERTIFICATES = record as unknown as { measured: string; delay_ms: number; servers: Record<Server, Taken>; mail: Record<System, Record<Mail, Taken | null>>; openvpn: Record<string, { version: string; trips: Record<Signature, number> }> };
+export const CERTIFICATES = record as unknown as { measured: string; delay_ms: number; servers: Record<Server, Taken>; mail: Record<System, Record<Mail, Taken | null>>; openvpn: Record<string, { version: string; trips: Record<Signature, number> }>; runtimes: Record<Program, Checks & { version: string }>; systems: Record<System, Record<"curl" | "Python", Checks>> };
 const { servers, mail, delay_ms: RTT } = CERTIFICATES;
 
 export type Choice = Server | `${System}, ${Mail}`;
@@ -22,6 +24,11 @@ export const MAIL_CHOICES = SYSTEMS.flatMap((s) => (Object.keys(mail[s]) as Mail
 export const CHOICES: readonly Choice[] = [...SERVERS, ...MAIL_CHOICES];
 const split = (c: Choice) => { const i = c.lastIndexOf(", "); return { system: c.slice(0, i) as System, what: c.slice(i + 2) as Mail }; };
 export const takenBy = (c: Choice): Taken => servers[c as Server] ?? mail[split(c).system][split(c).what]!;
+
+/** The clients, by the name in the table: the runtimes, and the systems, whose curl and Python agree. */
+export const CHECKERS: Readonly<Record<string, Checks>> = Object.fromEntries([...PROGRAMS.map((n) => [`${n}: ${CERTIFICATES.runtimes[n].version}`, CERTIFICATES.runtimes[n]]), ...SYSTEMS.map((n) => [`${n}: curl and Python`, CERTIFICATES.systems[n].curl])]);
+export const AUTHORITIES = { "Certificate signed with ML-DSA-65": "from_mldsa", "Certificate signed with ECDSA P-384": "from_ecdsa" } as const;
+export const checkWord = (client: string, authority: keyof typeof AUTHORITIES): { word: string; tone: "good" | "bad" } => (CHECKERS[client][AUTHORITIES[authority]] ? { word: "yes", tone: "good" } : { word: "no", tone: "bad" });
 
 /** What the first answer does on the line: all at once; cut by OpenSSL in more packets than it needs, or longer than what may go first; its last packet held back; or the server asks for another key share before it. */
 export type Way = "at once" | "cut" | "held" | "asks again";

@@ -3677,6 +3677,21 @@ jobs:
           jq '.wireguard |= [.[0:4][], .[5], .[4], .[6:][]]' services/webui-frontend/src/lib/rotation/rotationSteps.json > "$RUNNER_TEMP/swapped.json"
           if python3 tools/rotation_timeline.py --lane wireguard --steps "$RUNNER_TEMP/swapped.json"; then echo "::error::a swapped list passed"; exit 1; fi
 
+      # Row 3.2b. alice, the primary, waits for a boundary of 30 s; bob starts at once, and misses the key_id of each round before alice's first.
+      - name: arnika starts on an interval boundary, and its peer does not wait
+        run: |
+          set -eu
+          count() { docker logs "$1" 2>&1 | grep -c "$2" || true; }
+          first=$(docker logs -t alice 2>&1 | grep -m1 'requesting a new QKD key' | cut -d' ' -f1)
+          past=$(( $(date -d "$first" +%s) % 30 ))
+          echo "alice first asks for a key at $first, $past s after a boundary"
+          echo "waits for a boundary: alice $(count alice 'wall-clock boundary'), bob $(count bob 'wall-clock boundary'); rounds without a key_id: $(count alice 'no key_id from the peer'), $(count bob 'no key_id from the peer')"
+          test "$past" -le 2
+          test "$(count alice 'wall-clock boundary')" = 1
+          test "$(count bob 'wall-clock boundary')" = 0
+          test "$(count alice 'no key_id from the peer')" = 0
+          test "$(count bob 'no key_id from the peer')" -le 2
+
       # Only digests are printed. Each end sets the new key by itself, a moment apart, so the first loop
       # looks until both hold the same one; bob's list has its roles turned round, so a round counts as agreed by
       # both ends only in opposite roles.
@@ -3728,9 +3743,19 @@ jobs:
           if make smoke SMOKE_WG0_WAIT_S=10 > "$RUNNER_TEMP/no-peer.txt" 2>&1; then cat "$RUNNER_TEMP/no-peer.txt"; echo "::error::the smoke test passed without Bob"; exit 1; fi
           grep -x "FAIL: no answer from 10.0.0.2 over wg0 within 10s" "$RUNNER_TEMP/no-peer.txt"
 
+      # Row 3.5: alice between two neighbours, with an arnika instance for each.
+      - name: A chain of three, every leg keyed by an arnika of its own
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.multihop.yml --profile multihop up -d alice bob charlie bb84-kme-a bb84-kme-b
+          python3 -I scripts/multihop_smoke.py
+          # ... and it can fail: without Charlie.
+          docker stop charlie
+          if python3 -I scripts/multihop_smoke.py 1 > "$RUNNER_TEMP/no-charlie.txt"; then echo "::error::the chain passed without Charlie"; exit 1; fi
+          grep -x "alice: no answer from 10.0.0.3" "$RUNNER_TEMP/no-charlie.txt"
+
       - name: Diagnostics on failure
         if: failure()
-        run: docker compose logs --tail 200
+        run: docker compose logs --tail 200; docker logs --tail 100 charlie || true
 
   # Every other browser job serves a build that no backend answers. Here both lanes run as README.md starts them, and each page that
   # reads the stack is compared with what the stack answers (rows 4.1.1, 4.1.7,

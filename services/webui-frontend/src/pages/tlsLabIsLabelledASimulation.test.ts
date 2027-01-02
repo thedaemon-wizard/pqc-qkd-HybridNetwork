@@ -59,7 +59,7 @@ describe("the tabs", () => {
     retry: ["Which group, and whether to ask again", "A handshake through a HelloRetryRequest, modelled in your browser",
       "What the retry changes in the transcript", "The key schedule after the retry, the same on both ends", "Break the retried handshake"],
     shipped: ["Two Linux systems as shipped: is the key exchange post-quantum?", "Mail servers as shipped: is a mail on its way post-quantum?",
-      "Will a server take a post-quantum certificate?"],
+      "Will a server take a post-quantum certificate?", "Whom do they trust? Authorities with P-256", "Is your own site concerned? Paste its certificates"],
     psk: ["An external PSK with a hybrid group (psk_dhe_ke), modelled in your browser", "Who could compute the client's application key",
       "Break the PSK handshake"],
     cbom: ["The handshake as a CBOM (CycloneDX 1.7)", "The page's ML-KEM against this browser's own"],
