@@ -4334,8 +4334,12 @@ def values_shipped(t: Tabs, bad: list[str]) -> str:
     drawn = t.js("[...document.querySelectorAll('#tls-trust-stores [data-authority]')].map((g) => [g.dataset.authority, Math.round(g.lastElementChild.getBoundingClientRect().right)])")
     if [n for n, _ in drawn] != list(dict.fromkeys(x["name"] for x in trust["p256"].values())) or sorted(drawn, key=lambda x: x[1]) != sorted(drawn, key=lambda x: (next(w["until"] for w in trust["p256"].values() if w["name"] == x[0]), x[1])):
         bad.append(f"the authorities with P-256 are drawn as {drawn}")
+    wrote = json.loads((SRC / "lib" / "tls" / "opensslWords.json").read_text(encoding="utf-8"))["systems"]
+    got = t.js("[...document.querySelectorAll('[data-testid=\"openssl-words\"] tbody tr')].map((r) => [...r.cells].slice(0, 3).map((c) => c.innerText.trim()))")
+    want = [[n, s["openssl"], next((x for x in s["writes"] if not x.startswith("New, ")), "none")] for n, s in wrote.items()]
+    bad += [f"what openssl writes: {a}, not {b}" for a, b in zip(got + [None] * len(want), want, strict=False) if a != b]
     # A reader's own chain: the example is read as soon as it stands in the box, and the box can be emptied.
-    own = "(() => { const p = document.querySelector('[data-testid=\"own-chain\"]'); return [p.innerText.replace(/^Certificates\\s*/, ''), [...p.parentElement.querySelectorAll('tbody tr')].map((r) => [...r.cells].map((c) => c.innerText.trim()))]; })()"
+    own = "(() => { const p = document.querySelector('[data-testid=\"own-chain\"]'); return [p.innerText.replace(/^Certificates\\s*/, ''), [...document.querySelectorAll('[data-testid=\"own-links\"] tbody tr')].map((r) => [...r.cells].map((c) => c.innerText.trim()))]; })()"
     press = "(name) => { [...document.querySelectorAll('#tls-panel-shipped button')].find((b) => b.textContent === name).click(); }"
     t.js(f"({press})('Fill in an example')")
     said, rows = until(t, own, lambda x: x[1])
