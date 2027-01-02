@@ -1,0 +1,7 @@
+# The actions of GitHub itself are named by their major version, so that a fix arrives by itself; anybody else's by its commit.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "actions/*": ref-pin
+        "*": hash-pin

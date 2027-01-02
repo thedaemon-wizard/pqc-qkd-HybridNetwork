@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
+import { pageHeads } from "./pageHeads.ts";
 import { thirdPartyLicences } from "./thirdPartyLicences.ts";
 
 /**
@@ -39,7 +40,7 @@ const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const licences = thirdPartyLicences(ROOT, fileURLToPath(new URL("./dist-licences", import.meta.url)));
 
 export default defineConfig({
-  plugins: [react(), licences.main],
+  plugins: [react(), licences.main, pageHeads()],
   worker: {
     plugins: () => [licences.worker()],
   },

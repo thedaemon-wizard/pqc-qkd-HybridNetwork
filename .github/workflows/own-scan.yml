@@ -1,0 +1,56 @@
+name: The site and its workflows, scanned
+
+# Once a week, and when what it reads changes (VERIFICATION_CHECKLIST row 6.16). ZAP's baseline reads the HTML and the headers of
+# each page, runs no script and sends no attack; it is pointed at the copy that this run has started, and at nothing else. zizmor reads the
+# workflows' files.
+# A failed run is the notice: a warning is either put right or written with its reason into tools/own-scan/zap.conf.
+on:
+  schedule:
+    - cron: "11 21 * * 6"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/**
+      - tools/own-scan/**
+      - deploy/Caddyfile
+      - services/webui-frontend/nginx.conf
+      - services/webui-frontend/pageHeads.ts
+
+permissions:
+  contents: read
+
+jobs:
+  site:
+    name: ZAP's baseline, on a copy started here
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Start the site behind Caddy, as deploy/ has it
+        run: |
+          cp .env.example .env
+          echo "PUBLIC_HOST=:80" >> .env
+          docker compose -f docker-compose.yml -f deploy/docker-compose.cloud.yml up -d --build caddy
+          for _ in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1/api/health && exit 0; sleep 2; done
+          docker compose -f docker-compose.yml -f deploy/docker-compose.cloud.yml logs --tail 50; exit 1
+      - name: Read every page that has a card
+        run: |
+          mkdir -m 777 "$RUNNER_TEMP/zap" && cp tools/own-scan/zap.conf "$RUNNER_TEMP/zap/"
+          docker run --rm --network host -v "$RUNNER_TEMP/zap:/zap/wrk" zaproxy/zap-stable:2.17.1 \
+            zap-baseline.py -t http://127.0.0.1/ -m 2 -c zap.conf
+      - name: It did read them
+        run: |
+          docker logs webui-frontend > "$RUNNER_TEMP/asked.txt" 2>&1
+          for a in $(jq -r '.[].address' services/webui-frontend/src/lib/pageCards.json); do
+            grep -qF "GET $a HTTP" "$RUNNER_TEMP/asked.txt" || { echo "::error::$a was not read"; exit 1; }
+          done
+
+  workflows:
+    name: zizmor, on .github
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker run --rm --network none -v "$PWD:/r:ro" -w /r ghcr.io/zizmorcore/zizmor:1.34.0 --offline --no-progress --min-severity medium .
