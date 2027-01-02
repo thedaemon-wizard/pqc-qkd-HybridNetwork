@@ -4335,12 +4335,14 @@ def values_shipped(t: Tabs, bad: list[str]) -> str:
     if [n for n, _ in drawn] != list(dict.fromkeys(x["name"] for x in trust["p256"].values())) or sorted(drawn, key=lambda x: x[1]) != sorted(drawn, key=lambda x: (next(w["until"] for w in trust["p256"].values() if w["name"] == x[0]), x[1])):
         bad.append(f"the authorities with P-256 are drawn as {drawn}")
     # A reader's own chain: the example is read as soon as it stands in the box, and the box can be emptied.
-    own = "(() => { const p = document.querySelector('[data-testid=\"own-chain\"]'); return [p.innerText, [...p.parentElement.querySelectorAll('tbody tr')].map((r) => [...r.cells].map((c) => c.innerText.trim()))]; })()"
+    own = "(() => { const p = document.querySelector('[data-testid=\"own-chain\"]'); return [p.innerText.replace(/^Certificates\\s*/, ''), [...p.parentElement.querySelectorAll('tbody tr')].map((r) => [...r.cells].map((c) => c.innerText.trim()))]; })()"
     press = "(name) => { [...document.querySelectorAll('#tls-panel-shipped button')].find((b) => b.textContent === name).click(); }"
     t.js(f"({press})('Fill in an example')")
     said, rows = until(t, own, lambda x: x[1])
     if not said.startswith("Example Issuing CA 1 has a key of ECDSA P-256.") or [r[1:4] for r in rows] != [["shop.example (a server)", "Example Issuing CA 1", "ECDSA P-256"], ["Example Issuing CA 1 (an authority)", "Example Root", "ECDSA P-256, of an authority"]]:
         bad.append(f"the example chain reads {said!r}, {rows}")
+    if (kex := t.js("document.querySelector('[data-testid=\"own-exchange\"]').innerText")) != "Key exchange\nThe key exchange was X25519MLKEM768, which is post-quantum.":
+        bad.append(f"the example's key exchange reads {kex!r}")
     t.js(f"({press})('Clear')")
     if (after := until(t, own, lambda x: not x[1])) != ["Nothing pasted yet.", []]:
         bad.append(f"after Clear the chain's part says {after}")

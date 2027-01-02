@@ -10,7 +10,7 @@ describe("the panel for a reader's own certificates", () => {
       expect(read(f), f).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|localStorage|sessionStorage|indexedDB|document\.cookie|history\.|useSearchParams|import\(|ExportToolbar/);
     }
     // The one file it saves goes to the reader's device: without `gallery` nothing is uploaded (lib/exporters.ts).
-    expect(read("./OwnChainPanel.tsx").match(/downloadCSV\([^\n]*/g)).toEqual(['downloadCSV("tls-own-chain", r.links.map((x) => ({ ...x })))} disabled={!r.links.length}>Save as CSV</Button>']);
+    expect(read("./OwnChainPanel.tsx").match(/downloadCSV\([^\n]*/g)).toEqual(['downloadCSV("tls-own-chain", r.links.map((x) => ({ ...x, keyExchange: r.exchange?.group ?? "" })))} disabled={!r.links.length}>Save as CSV</Button>']);
     expect(read("../lib/exporters.ts")).toContain("if (!opts.gallery) return;");
   });
 });

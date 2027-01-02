@@ -27,5 +27,7 @@
  {"file": "scripts/multihop_smoke.py", "find": "if now - when(writes[-1]) > WRITTEN_WITHIN:", "put": "if False:", "tests": ["pytest", "tests/test_multihop_smoke_can_fail.py"]},
  {"file": "services/webui-frontend/src/lib/tls/ownChain.ts", "find": "!x.selfSigned && !certs.some((c) => equalBytes(c.subject.raw, certs[links.indexOf(x)].issuer.raw))", "put": "!x.selfSigned && x === links.at(-1)", "tests": ["vitest", "src/lib/tls/ownChain.test.ts"]},
  {"file": "services/webui-frontend/src/lib/tls/ownChain.ts", "find": "if (begun !== ended || begun !== blocks.length) return", "put": "if (false) return", "tests": ["vitest", "src/lib/tls/ownChain.test.ts"]},
- {"file": "services/webui-frontend/src/lib/tls/ownChain.ts", "find": "new Set(links.some((x) => !x.authority) ? links.filter((x) => !x.authority) : links)", "put": "new Set(links)", "tests": ["vitest", "src/lib/tls/ownChain.test.ts"]}
+ {"file": "services/webui-frontend/src/lib/tls/ownChain.ts", "find": "new Set(links.some((x) => !x.authority) ? links.filter((x) => !x.authority) : links)", "put": "new Set(links)", "tests": ["vitest", "src/lib/tls/ownChain.test.ts"]},
+ {"file": "services/webui-frontend/src/lib/tls/ownChain.ts", "find": "if (whose === \"Server\" && !protocol.includes(\"SSLv3\")) return", "put": "if (false) return", "tests": ["vitest", "src/lib/tls/ownChain.test.ts"]},
+ {"file": "services/webui-frontend/src/lib/tls/ownChain.ts", "find": "if (cipher && !cipher.startsWith(\"TLS_\")) return", "put": "if (false) return", "tests": ["vitest", "src/lib/tls/ownChain.test.ts"]}
 ]
