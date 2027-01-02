@@ -10,6 +10,7 @@ import KPI from "../components/KPI";
 import LevelRoutingSection, { type LevelsReplayHandle } from "../components/LevelRoutingSection";
 import Panel from "../components/Panel";
 import ManyDemandsSection from "../components/ManyDemandsSection";
+import DeployedLinksPanel from "../components/DeployedLinksPanel";
 import RateAgainstLoss from "../components/RateAgainstLoss";
 import QkdnRelaySection from "../components/QkdnRelaySection";
 import RelayTrustSection from "../components/RelayTrustSection";
@@ -385,6 +386,8 @@ export default function ProtocolLab() {
         </div>
         {ownModel && <RateAgainstLoss links={preset.links} />}
       </Panel>
+
+      <DeployedLinksPanel />
 
       {scenario && (
         <Panel title="What the source reports, and the limits of this replay" style={{ marginBottom: 12 }}>
