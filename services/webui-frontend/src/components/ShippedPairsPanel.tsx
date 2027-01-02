@@ -8,6 +8,7 @@ import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
 import { colors } from "../lib/commonStyles";
 import { FIGURE_MIN_PX } from "../lib/layout";
+import { verdict } from "../lib/tls/serverCertificates";
 import { isPostQuantum, libraryHasKem, meaning, programMeaning, PROGRAMS, PROTOCOLS, ROLES, serverMeaning, SERVERS, SHIPPED, shippedFigure, shippedSteps, SYSTEMS, taken, type Program, type Server, type ShippedStep, type System } from "../lib/tls/shippedPairs";
 
 export const SHIPPED_PAIRS_SVG_ID = "tls-shipped-lists";
@@ -60,8 +61,8 @@ export default function ShippedPairsPanel() {
       {PROTOCOLS.map((p) => <PairsTable key={p} label={`Every pair, ${p}`} caption={`${p}: the client by row, the server by column. The pair chosen above is framed.`} corner="Client" rows={SYSTEMS} columns={SYSTEMS} chosen={[client, server]} word={(a, b) => meaning(p, a, b)} minCell={76} />)}
       <PairsTable label="Language runtimes with a TLS library of their own" caption={`TLS 1.3, language runtimes with a TLS library of their own, each from its official container image: what each uses with ${SHIPPED.reference}'s openssl, which has ML-KEM.`} corner="Runtime" rows={PROGRAMS.map((n) => `${n}: ${programs[n].version}`)}
                   columns={["as the client", "as the server"]} word={(row, column) => programMeaning(row.split(": ")[0] as Program, column === "as the client" ? "client" : "server")} />
-      <PairsTable label="Servers from their official images" caption={`TLS 1.3, web servers, databases and brokers, each from its official container image with a port and a certificate added, or with one that it makes itself: what each uses with ${SHIPPED.reference}'s openssl. Beside its version, the TLS library in the image. A name without a number is the newest image.`} corner="Server" rows={SERVERS.map(serverRow)}
-                  columns={["key exchange"]} word={(row) => serverMeaning(row.split(": ")[0] as Server)} />
+      <PairsTable label="Servers from their official images" caption={`TLS 1.3, web servers, databases and brokers, each from its official container image with a port and a certificate added, or with one that it makes itself: what each uses with ${SHIPPED.reference}'s openssl. Beside its version, the TLS library in the image. A name without a number is the newest image. What the ML-DSA column means is at the end of this tab.`} corner="Server" rows={SERVERS.map(serverRow)}
+                  columns={["key exchange", "ML-DSA certificate"]} word={(row, column) => (column === "key exchange" ? serverMeaning : verdict)(row.split(": ")[0] as Server)} />
       <ul style={{ ...text, paddingLeft: 18 }}>
         <li>TLS uses ML-KEM where both ends have it switched on. As shipped, {names(kem)} do.</li>
         <li>{names(unused)} have an OpenSSL with ML-KEM, and their system-wide policy leaves it out, for SSH too. They come with a policy module that adds it (<a href={RED_HAT_9} target="_blank" rel="noreferrer" style={link}>Red Hat on RHEL 9.7</a>): <code>update-crypto-policies --set DEFAULT:PQ</code>, and then a restart. The

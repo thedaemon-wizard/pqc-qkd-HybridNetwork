@@ -9,7 +9,7 @@ case $1 in exim) deb=exim4-daemon-light;; dovecot) deb=dovecot-imapd;; esac
 if command -v apt-get >/dev/null; then get="apt-get -qq update && DEBIAN_FRONTEND=noninteractive apt-get -qq install -y -o Dpkg::Options::=--force-unsafe-io $deb"
 elif command -v zypper >/dev/null; then get="zypper -q -n install $name systemd"
 else get="dnf -q -y install $name"; fi
-for i in 1 2 3; do sh -c "$get" >/lab/$name.log 2>&1 && break; sleep 5; done
+for i in 1 2 3; do [ -e /lab/installed ] && break; sh -c "$get" >/lab/$name.log 2>&1 && touch /lab/installed || sleep 5; done
 case $name in
 postfix)
   # A container has no systemd-tmpfiles run: the spool is made here.

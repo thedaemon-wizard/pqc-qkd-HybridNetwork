@@ -4280,9 +4280,11 @@ def values_shipped(t: Tabs, bad: list[str]) -> str:
         words = ["ML-KEM" if "mlkem" in p[key].lower() else "NTRU Prime" if "sntrup" in p[key] else "classical" for key in ("tls", "ssh")]
         if said != want or cells != words:
             bad.append(f"{p['client']} to {p['server']}: it says {said} and frames {cells}, not {want} and {words}")
+    given = json.loads((SRC / "lib" / "tls" / "serverCertificates.json").read_text(encoding="utf-8"))
+    ready = lambda s: "no" if not s["takes"] else "with a setting" if s.get("needs") or (s.get("client") or {}).get("needs") else "yes"  # noqa: E731
     last = t.js("['Runtime', 'Server', 'System', 'Reader\\'s system'].map((first) => [...document.querySelectorAll('#tls-panel-shipped table')].filter((x) => x.rows[0].cells[0].innerText === first).flatMap((x) => [...x.tBodies[0].rows].map((r) => [...r.children].map((c) => c.innerText.trim()))))")
     programs = [[f"{n}: {p['version']}", *("ML-KEM" if quantum(p[role]) else "classical" for role in ("client", "server"))] for n, p in record["programs"].items()]
-    servers = [[f"{n}: {s['version']}, {s['library']}" + (f" through {s['through']}" if s["through"] else ""), "ML-KEM" if quantum(s["tls"]) else f"classical, {s['tls']}"] for n, s in record["servers"].items()]
+    servers = [[f"{n}: {s['version']}, {s['library']}" + (f" through {s['through']}" if s["through"] else ""), "ML-KEM" if quantum(s["tls"]) else f"classical, {s['tls']}", ready(given["servers"][n])] for n, s in record["servers"].items()]
     word = lambda group: "not measured" if group is None else "ML-KEM" if quantum(group) else "classical"  # noqa: E731
     cell = lambda m, what, key: word((m[what] or {}).get(key))  # noqa: E731
     mail = [[n, cell(m, "Postfix", "sends"), cell(m, "Postfix", "receives"), word(m["Postfix"]["added"]["receives"]) if m["Postfix"]["added"] else "needs 3.10", cell(m, "Exim", "sends"), cell(m, "Exim", "receives"), cell(m, "Dovecot", "receives")] for n, m in record["mail"].items()]
@@ -4314,7 +4316,25 @@ def values_shipped(t: Tabs, bad: list[str]) -> str:
             names = t.js("[...document.querySelectorAll('#tls-shipped-mail text')].map((x) => x.textContent)")
             if said != f"To the reader: {'ML-KEM, post-quantum' if kem else 'classical, not post-quantum'}." or f"{p} {r['version']}" not in names:
                 bad.append(f"{n}, {p} reads from {system}: it says {said!r}")
-    return f"{len(record['pairs'])} pairs of systems, {len(programs)} programs, {len(servers)} servers, {len(ends) ** 2} ways of a mail, {len(fetched)} programs that read it"
+    # A certificate with ML-DSA, for every server and every signature: the tables, the sentence, and a line for every packet that was counted.
+    marks = ("ECDSA P-256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87")
+    trips = lambda s: [f"{s['answers'][m][0]} round trip{'s' if s['answers'][m][0] > 1 else ''}" if m in s["answers"] else "–" for m in marks]  # noqa: E731
+    asked = lambda c: "not tried" if not c else c["name"] + (f": {c['needs']}" if c["needs"] else "")  # noqa: E731
+    mailers = {f"{n}, {what}": m for n, of in given["mail"].items() for what, m in of.items() if m}
+    want = [[[f"{n}: {s['version']}", ready(s), asked(s["client"]), *trips(s)] for n, s in given["servers"].items()], [[f"{n}: {s['version']}", ready(s), *trips(s)] for n, s in mailers.items()],
+            [[f"{n}: {v['version']}", *(f"{v['trips'][m]} round trips" for m in marks)] for n, v in given["openvpn"].items()]]
+    got = t.js("['Server given the certificate', 'Mail server given the certificate', 'OpenVPN on'].map((first) => [...document.querySelectorAll('#tls-panel-shipped table')].filter((x) => x.rows[0].cells[0].innerText === first).flatMap((x) => [...x.tBodies[0].rows].map((r) => [...r.children].map((c) => c.innerText.trim()))))")
+    bad += [f"a table of certificates: {a}, not {b}" for g, w in zip(got, want, strict=True) for a, b in zip(g + [None] * len(w), w, strict=False) if a != b]
+    for n, s in {**given["servers"], **mailers}.items():
+        use(t, "select", "Server that is given the certificate", bad, n)
+        for m in marks if s["takes"] else marks[-1:]:
+            use(t, "select", "Certificate signed with", bad, m)
+            said = t.js("document.querySelector('[data-testid=\"server-certificate\"]').innerText")
+            drawn = t.js("document.querySelectorAll('#tls-server-certificates [data-burst^=\"server:\"] [data-packet]').length")
+            n_trips, packets = s["answers"].get(m, (0, 0))[:2]
+            if drawn != packets or (f"after {'one round trip' if n_trips == 1 else f'{n_trips} round trips'}." not in said if packets else not said.startswith("Not taken: ")):
+                bad.append(f"{n} with {m}: {drawn} packets drawn of {packets}, and it says {said!r}")
+    return f"{len(record['pairs'])} pairs of systems, {len(programs)} programs, {len(servers)} servers, {len(ends) ** 2} ways of a mail, {len(fetched)} programs that read it, certificates for {len(given['servers']) + len(mailers)} servers"
 
 
 #: What /protocol-lab has for a run (row 4.4c.2), in free play and, below it, in a cited scenario.

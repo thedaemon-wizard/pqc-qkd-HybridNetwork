@@ -661,6 +661,17 @@ of Postfix 3.10 and 3.11 and of Exim with GnuTLS is what was measured here (`shi
 what they say of Postfix's first share is what its announcement says and what was measured here. Read 2027-01-01. Of the programs that read mail only the
 measurement is used.
 
+Certificates with ML-DSA: TLS 1.3 names the three signatures 0x0904 to 0x0906
+([draft-ietf-tls-mldsa-06](https://datatracker.ietf.org/doc/html/draft-ietf-tls-mldsa-06), 11 September 2026). Which servers take one, what they need and how the first
+answer travels is measured here (`tools/shipped-pairs/certificates.py`). What the page says of the reasons rests on these. Go's `crypto/x509` refuses a key file with both
+the seed and the expanded key, and its error names the command that the page gives ([`pkcs8.go` of Go 1.27](https://github.com/golang/go/blob/go1.27.0/src/crypto/x509/pkcs8.go)). libpq takes the
+hash for `tls-server-end-point` (RFC 5929, section 4.1) from the certificate's signature; the RFC leaves the binding undefined for a signature that uses no hash function or several, and ML-DSA names none. PostgreSQL's developers discussed it from 20 October to
+2 November 2025 ([thread](https://www.postgresql.org/message-id/flat/aPXtdOc0b7QWBVRZ%40paquier.xyz)), and `fe-secure-openssl.c` of their development branch still has no case for it. MySQL has its own list of signatures, to which `use_pqc_sign` adds the
+three ([manual of 26.10](https://dev.mysql.com/doc/refman/26.10/en/post-quantum-crytpography-ssl.html)). Postfix makes its buffers larger than some segments instead of setting TCP_NODELAY
+([`vstream_tweak.c`](https://github.com/vdukhovni/postfix/blob/master/postfix/src/util/vstream_tweak.c)), and Mosquitto has an option for it, off by default ([mosquitto.conf(5)](https://mosquitto.org/man/mosquitto-conf-5.html)).
+The CA/Browser Forum's Baseline Requirements for TLS server certificates, version 2.3.2 (3 December 2026), allow RSA and ECDSA keys and "no other algorithms" (section 6.1.5)
+([text](https://cabforum.org/working-groups/server/baseline-requirements/requirements/)). Read or run 2027-01-02.
+
 When Java's older releases get the hybrid key exchange of JEP 527 is Oracle's plan for its own JDK: JDK 25 in October
 2026, 21 and 17 in the first half of 2027, 11 and 8 in the second (A. Garcia-Ribeyro,
 [*Post-Quantum Cryptography in Long-Term Support JDK Releases*](https://blogs.oracle.com/java/post-quantum-cryptography-in-long-term-support-jdk-releases),
