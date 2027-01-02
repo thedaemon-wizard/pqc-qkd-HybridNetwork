@@ -66,6 +66,7 @@ import /etc/caddy/conf.d/*.caddy
 		-Via
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
+		Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()"
 		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'sha256-NXBs9U7GqLTA7rWCDe8D/D7eONdkrID4BR9gxz7B/pw='; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	}
 	# Aggregate route counts (deploy/README.md, "Counting page loads by route"): an access log

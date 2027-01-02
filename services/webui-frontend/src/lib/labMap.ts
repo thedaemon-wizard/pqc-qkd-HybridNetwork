@@ -13,7 +13,7 @@
  * The navigation reads the same table: the sidebar and the phone's menu draw the
  * routes under the headings of NAV_GROUPS, each link with its kind beside it.
  */
-import { colors } from "./commonStyles";
+import { colors } from "./commonStyles.ts";
 
 export type PageKind = "running stack" | "simulation" | "model" | "in the browser" | "diagram" | "checklist" | "record";
 

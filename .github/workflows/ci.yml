@@ -3187,7 +3187,7 @@ jobs:
       # gitleaks reads the git history, not only the checked-out tree, which is
       # why the checkout above fetches it in full (`fetch-depth: 0`, as the
       # action's own example sets it).
-      - uses: gitleaks/gitleaks-action@v3
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -3786,6 +3786,17 @@ jobs:
 
       - name: The pages say what the stack answers
         run: python3 scripts/live_pages_smoke.py --no-sandbox
+
+      - name: A shared link says which page it is, and the site's own address
+        run: |
+          ask() { curl -fsS -H "Host: $2" -H "X-Forwarded-Proto: https" "http://127.0.0.1:5173$1"; }
+          has() { grep -qF "$1" <<< "$2" || { echo "::error::no '$1'"; exit 1; }; }
+          tab=$(ask '/tls?tab=shipped' demo.example)
+          has 'property="og:title" content="Is TLS post-quantum as shipped?' "$tab"
+          has 'property="og:image" content="https://demo.example/cards/tls.shipped.png"' "$tab"
+          for other in '/tls?tab=../../../../etc/passwd' /tls/; do has 'property="og:url" content="https://demo.example/tls"' "$(ask "$other" demo.example)"; done
+          has 'Sitemap: https://demo.example/sitemap.xml' "$(ask /robots.txt demo.example)"
+          if ask / 'a"><b' > /dev/null 2>&1; then echo "::error::a host name with quotes was answered"; exit 1; fi
 
       # Off unless it is asked for; on, an empty body is answered with 422.
       - name: The ETSI GS QKD 004 binding is off

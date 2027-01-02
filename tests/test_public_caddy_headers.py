@@ -70,7 +70,7 @@ def _csp() -> dict[str, list[str]]:
     return directives
 
 
-def test_one_header_block_with_these_five_operations():
+def test_one_header_block_with_these_six_operations():
     site = _public_site_lines()
     assert not [ln for ln in site if re.match(r"header\s+\S", ln) and not ln.endswith("{")], (
         "a one-line header directive would run immediately and miss proxied responses"
@@ -81,9 +81,14 @@ def test_one_header_block_with_these_five_operations():
         "-Via",
         "Strict-Transport-Security",
         "X-Content-Type-Options",
+        "Permissions-Policy",
         CSP,
     ]
     assert _field("X-Content-Type-Options") == "nosniff"
+    # What no page asks for, no page may ask for.
+    asked = {name for p in (REPO / "services/webui-frontend/src").rglob("*.ts*") for name in ("mediaDevices", "geolocation", "PaymentRequest", "navigator.usb") if name in p.read_text(encoding="utf-8")}
+    assert not asked
+    assert {d.strip() for d in _field("Permissions-Policy").split(",")} == {f"{f}=()" for f in ("camera", "geolocation", "microphone", "payment", "usb")}
 
 
 def test_hsts_is_for_this_host_only_and_one_year():
