@@ -432,7 +432,7 @@ def measure(most: int = 0) -> dict:
             read = each(ex, lambda n: readers(n, 8000 + 20 * READ_ON.index(n)), [n for n in READ_ON if n in systems], missing, most)
         return {"systems": systems, "pairs": pairs, "reference": REFERENCE, "programs": programs, "servers": servers, "mail": mails, "postfix_set": POSTFIX_SET, "readers": read, **({"missing": missing} if missing else {})}
     finally:
-        sh("docker", "rm", "-f", *(host(n) for n in (*SYSTEMS, *PROGRAMS, *SERVERS)), *(host(f"{n} {what}") for n in SYSTEMS for what in MAIL), check=False)
+        sh("docker", "rm", "-f", "-v", *(host(n) for n in (*SYSTEMS, *PROGRAMS, *SERVERS)), *(host(f"{n} {what}") for n in SYSTEMS for what in MAIL), check=False)
         sh("docker", "network", "rm", TAG, check=False)
 
 

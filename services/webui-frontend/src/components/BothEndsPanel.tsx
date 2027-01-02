@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import ExportToolbar from "./ExportToolbar";
+import PacketLanes, { COLOUR } from "./PacketLanes";
 import Panel from "./Panel";
 import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
 import ScrollRegion from "./ScrollRegion";
 import { cell, colors } from "../lib/commonStyles";
-import { useNarrowLayout } from "../lib/layout";
-import { replayLog, shownUpTo } from "../lib/replay/replay";
-import { connect, flightsOf, flightSteps, MEASURED, time, writes, type FlightStep, type Kind, type MeasuredLine, type Packet } from "../lib/tls/bothEnds";
+import { replayLog } from "../lib/replay/replay";
+import { connect, flightsOf, flightSteps, MEASURED, time, writes, type MeasuredLine } from "../lib/tls/bothEnds";
 import { withCommas } from "../lib/tls/firstFlight";
 
 /** /tls: a connection with a certificate from both ends over a slow line, packet by packet, calculated and measured (checklist rows 4.4g.60 and 4.4g.61). */
@@ -15,35 +15,7 @@ const FIGURE_ID = "tls-both-ends-svg";
 const text = { fontSize: 12, color: colors.textSec, lineHeight: 1.6 } as const, field = { ...text, display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap", maxWidth: "100%" } as const;
 const SIGNED = [...new Set(MEASURED.lines[0].cases.map((c) => c.signed))], GROUP = Object.fromEntries(MEASURED.lines[0].cases.map((c) => [c.signed, c.group]));
 const nameOf = (l: MeasuredLine) => `${l.rtt_ms} ms there and back${l.rate_kbit ? `, ${l.rate_kbit >= 1000 ? `${l.rate_kbit / 1000} Mbit/s` : `${l.rate_kbit} kbit/s`}` : ""}${l.window === 10 ? "" : `, ${l.window} packets first`}`;
-const COLOUR: Record<Kind, string> = { tcp: colors.textMute, hello: colors.textSec, server: colors.pqc, client: colors.accent, command: colors.warn, answer: colors.warn };
 const KEY: readonly (readonly [string, string, boolean?])[] = [["TCP's opening", COLOUR.tcp], ["ClientHello", COLOUR.hello], ["the substation's certificate and signature", COLOUR.server], ["the control centre's", COLOUR.client], ["the first command and its answer", COLOUR.command, true]];
-
-const H = 560, TOP = 54, BOTTOM = 66, WIDE = { W: 680, LEFT: 200, RIGHT: 530, SIDE: 122 }, NARROW = { W: 404, LEFT: 160, RIGHT: 290, SIDE: 100 };
-/** Time runs down; each packet is a line from the end that sends it to the other. Packets that leave at the same moment are drawn beside each other. */
-function Packets({ steps, cursor, setupMs, commandMs, what }: { steps: readonly FlightStep[]; cursor: number; setupMs: number; commandMs: number; what: readonly [string, string] }) {
-  const { W, LEFT, RIGHT, SIDE } = useNarrowLayout() ? NARROW : WIDE, at = shownUpTo(steps, cursor), same = new Map<string, number>(), y = (t: number) => TOP + (t / (commandMs * 1.04)) * (H - TOP - BOTTOM);
-  const place = (p: Packet) => { const key = `${p.from}${p.left.toFixed(2)}${p.arrived.toFixed(2)}`, n = same.get(key) ?? 0; same.set(key, n + 1); return n * 2.6; };
-  const marks = [[setupMs, "connected"], [commandMs, "answered"]] as const, beat = [50, 100, 250, 500, 1000, 2000].find((b) => commandMs / b <= 9) ?? 5000;
-  return (
-    <svg id={FIGURE_ID} viewBox={`0 0 ${W} ${H}`} width="100%" role="img" style={{ display: "block", background: colors.panelDark, borderRadius: 8 }}
-         aria-label={`The packets between a control centre and a substation, time running down. ${steps.slice(0, at + 1).map((s) => `${s.label}: ${s.packets.length}`).join(", ")}. Connected after ${time(setupMs)}, the first command answered after ${time(commandMs)}.`}>
-      {Array.from({ length: Math.floor(commandMs / beat) + 1 }, (_, i) => i * beat).map((t) => <g key={t}><line x1={LEFT} x2={RIGHT} y1={y(t)} y2={y(t)} stroke={colors.border} /><text x={LEFT - 12} y={y(t) + 4} textAnchor="end" fontSize={13} fill={colors.textSec}>{time(t)}</text></g>)}
-      {[[LEFT, "Control centre"], [RIGHT, "Substation"]].map(([x, name]) => <g key={name}><line x1={x} x2={x} y1={TOP - 12} y2={H - 48} stroke={colors.textSec} strokeWidth={2} /><text x={x} y={TOP - 22} textAnchor="middle" fontSize={15} fontWeight={600} fill={colors.textPri}>{name}</text></g>)}
-      {steps.map((s, i) => {
-        const lines = s.packets.map((p) => ({ p, up: place(p) }));
-        if (i > at) return null;
-        const { from, kind, round } = s.packets[0], x1 = from === "client" ? LEFT : RIGHT, x2 = from === "client" ? RIGHT : LEFT, top = y(s.packets[0].left);
-        return (
-          <g key={i} data-burst={`${from}:${kind}:${round}`}>
-            {lines.map(({ p, up }, n) => <line key={n} data-packet={p.kind} data-command={p.command || p.kind === "command" ? "" : undefined} x1={x1} x2={x2} y1={y(p.left) + up} y2={y(p.arrived) + up} stroke={p.command ? COLOUR.command : COLOUR[p.kind]} strokeDasharray={p.command || p.kind === "command" || p.kind === "answer" ? "9 4" : undefined} strokeWidth={i === at ? 2.2 : 1.4} />)}
-            {(kind === "server" || kind === "client" || kind === "command") && <text x={from === "client" ? SIDE : RIGHT + 12} y={top + (from === "client" ? 20 : 5)} textAnchor={from === "client" ? "end" : "start"} fontSize={13} fontWeight={600} fill={colors.textPri}>{round === 1 ? "" : "then "}{s.packets.length} packet{s.packets.length === 1 ? "" : "s"}</text>}
-          </g>);
-      })}
-      {at === steps.length - 1 && marks.map(([t, name]) => <text key={name} x={SIDE} y={y(t) + 4} textAnchor="end" fontSize={13} fill={colors.success}>{name}</text>)}
-      {what.map((t, i) => <text key={i} x={W / 2} y={H - 28 + 18 * i} textAnchor="middle" fontSize={13} fill={colors.textSec}>{t}</text>)}
-    </svg>
-  );
-}
 
 export default function BothEndsPanel() {
   const [signed, setSigned] = useState("ML-DSA-87"), [root, setRoot] = useState(false), [lineAt, setLine] = useState(0), [pieces, setPieces] = useState(true);
@@ -65,7 +37,8 @@ export default function BothEndsPanel() {
         <label style={field}>A flight goes to TCP<select aria-label="How a flight goes to TCP" value={String(pieces)} onChange={(e) => setPieces(e.target.value === "true")}><option value="true">in pieces, as OpenSSL writes it</option><option value="false">in one piece</option></select></label>
       </div>
       <ReplayControls steps={steps} state={state} dispatch={dispatch} stepMs={stepMs} setStepMs={setStepMs} what="the connection" />
-      <div style={{ maxWidth: 700 }}><Packets steps={steps} cursor={state.cursor} setupMs={run.setupMs} commandMs={run.commandMs}
+      <div style={{ maxWidth: 700 }}><PacketLanes id={FIGURE_ID} steps={steps} cursor={state.cursor} ends={["Control centre", "Substation"]} marks={[[run.setupMs, "connected"], [run.commandMs, "answered"]]}
+                                              label={(shown) => `The packets between a control centre and a substation, time running down. ${shown}. Connected after ${time(run.setupMs)}, the first command answered after ${time(run.commandMs)}.`}
                                               what={[`Calculated: ${signed}, ${root ? "each certificate with its root" : "one certificate from each end"}`, `${nameOf(line)}${pieces ? "" : ", a flight in one piece"}`]} /></div>
       <p style={{ ...text, margin: "6px 0 0" }}>{KEY.map(([name, colour, dashed]) => <span key={name} style={{ marginRight: 14, display: "inline-block" }}><span aria-hidden style={{ display: "inline-block", width: 18, borderTop: `3px ${dashed ? "dashed" : "solid"} ${colour}`, verticalAlign: "middle", marginRight: 6 }} />{name}</span>)}</p>
       <p role="status" data-testid="both-ends-says" style={{ fontSize: 14, color: colors.textPri, lineHeight: 1.5, margin: "8px 0" }}>
