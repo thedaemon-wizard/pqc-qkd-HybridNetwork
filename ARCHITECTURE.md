@@ -34,15 +34,15 @@
 |---|---|---|---|---|
 | `bb84-kme-a` | `docker-compose.yml` | `services/bb84-kme/` | qkd-net, mgmt-net (qkd-net only with the proxy overlay) | none |
 | `bb84-kme-b` | `docker-compose.yml` | `services/bb84-kme/` (same image) | qkd-net, mgmt-net (qkd-net only with the proxy overlay) | none |
-| `alice` | `docker-compose.yml` | `nodes/alice/Dockerfile` | qkd-net, wan-net | NET_ADMIN, SYS_MODULE, `/dev/net/tun` |
-| `bob` | `docker-compose.yml` | `nodes/alice/Dockerfile` (same image) | qkd-net, wan-net | NET_ADMIN, SYS_MODULE, `/dev/net/tun` |
+| `alice` | `docker-compose.yml` | `nodes/alice/Dockerfile` | qkd-net, wan-net | NET_ADMIN, `/dev/net/tun` |
+| `bob` | `docker-compose.yml` | `nodes/alice/Dockerfile` (same image) | qkd-net, wan-net | NET_ADMIN, `/dev/net/tun` |
 | `webui-backend` | `docker-compose.yml` | `services/webui-backend/` | mgmt-net, qkd-net, status-net (with the proxy overlay mgmt-net, status-net, backend-net: it reads the KMEs through `kme-relay`) | none; no Docker socket and no Docker SDK |
 | `stack-status` | `docker-compose.yml` | `services/stack-status/Dockerfile` | status-net | the Docker socket, mounted read-only as a file (the Docker API behind it is not read-only); read-only root filesystem, every capability dropped, no published port |
-| `webui-frontend` | `docker-compose.yml` | `services/webui-frontend/` | mgmt-net | none |
+| `webui-frontend` | `docker-compose.yml` | `services/webui-frontend/` | mgmt-net | CHOWN, SETGID, SETUID, for nginx's workers |
 | `pqc-validator` | `docker-compose.yml` | `services/pqc-validator/Dockerfile` | mgmt-net, qkd-net (backend-net only with the proxy overlay) | none; no published port |
-| `alice-ipsec` | `docker-compose.strongswan.yml` (`ipsec`) | `nodes/strongswan/Dockerfile` | qkd-net, wan-net | NET_ADMIN, SYS_MODULE |
-| `bob-ipsec` | `docker-compose.strongswan.yml` (`ipsec`) | `nodes/strongswan/Dockerfile` (same image) | qkd-net, wan-net | NET_ADMIN, SYS_MODULE |
-| `charlie` | `docker-compose.multihop.yml` (`multihop`) | `nodes/alice/Dockerfile` (same image) | qkd-net, wan-net | NET_ADMIN, SYS_MODULE, `/dev/net/tun` |
+| `alice-ipsec` | `docker-compose.strongswan.yml` (`ipsec`) | `nodes/strongswan/Dockerfile` | qkd-net, wan-net | NET_ADMIN |
+| `bob-ipsec` | `docker-compose.strongswan.yml` (`ipsec`) | `nodes/strongswan/Dockerfile` (same image) | qkd-net, wan-net | NET_ADMIN |
+| `charlie` | `docker-compose.multihop.yml` (`multihop`) | `nodes/alice/Dockerfile` (same image) | qkd-net, wan-net | NET_ADMIN, `/dev/net/tun` |
 | `qkdnetsim-kme` | `docker-compose.qkdnetsim.yml` (`crossvalidate`) | `services/qkdnetsim-kme/Dockerfile` | qkd-net, mgmt-net | none; no published port |
 | `pqc-tls` | `docker-compose.tls.yml` (`tls`) | `services/pqc-tls-demo/Dockerfile.oqs-provider` or `Dockerfile.openssl35-native`, the one `PQC_PROVIDER` names (`oqs` or `native`; any other value is refused) | tls-net, internal and its own | none; read-only root filesystem, every capability dropped, no published port; in no overlay of `deploy/` |
 | `caddy` | `deploy/docker-compose.cloud.yml` | upstream `caddy:2-alpine` | mgmt-net | publishes 80 and 443 |

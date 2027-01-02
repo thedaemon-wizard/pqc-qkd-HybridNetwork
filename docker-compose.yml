@@ -74,6 +74,11 @@ services:
       dockerfile: services/bb84-kme/Dockerfile
     image: pqcqkd/bb84-kme:local
     container_name: bb84-kme-a
+    # As few rights as it runs with (tests/test_containers_have_only_the_rights_they_use.py): no capability, and no file system to write to but its volumes.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     environment:
       SAE_ID: ALICE
       PEER_SAE_ID: BOB
@@ -117,6 +122,11 @@ services:
   bb84-kme-b:
     image: pqcqkd/bb84-kme:local
     container_name: bb84-kme-b
+    # As few rights as it runs with (tests/test_containers_have_only_the_rights_they_use.py): no capability, and no file system to write to but its volumes.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     depends_on:
       bb84-kme-a:
         condition: service_started
@@ -165,7 +175,11 @@ services:
     # charged against that reservation). Without the capability the lock fails,
     # arnika logs "process hardening incomplete" and carries on, which is the
     # intended best-effort behaviour.
-    cap_add: [NET_ADMIN, SYS_MODULE]
+    # NET_ADMIN, for the tunnels. Not SYS_MODULE, which the VPN nodes had until 2027-01-02: it lets a container load code into the host's kernel,
+    # nothing here calls it, and the kernel loads its own WireGuard and ESP modules when a tunnel is set up.
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    security_opt: ["no-new-privileges:true"]
     devices: ["/dev/net/tun:/dev/net/tun"]
     sysctls:
       net.ipv4.conf.all.src_valid_mark: 1
@@ -241,7 +255,11 @@ services:
       dockerfile: nodes/alice/Dockerfile
     container_name: bob
     # No IPC_LOCK: see alice.
-    cap_add: [NET_ADMIN, SYS_MODULE]
+    # NET_ADMIN, for the tunnels. Not SYS_MODULE, which the VPN nodes had until 2027-01-02: it lets a container load code into the host's kernel,
+    # nothing here calls it, and the kernel loads its own WireGuard and ESP modules when a tunnel is set up.
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    security_opt: ["no-new-privileges:true"]
     devices: ["/dev/net/tun:/dev/net/tun"]
     sysctls:
       net.ipv4.conf.all.src_valid_mark: 1
@@ -300,6 +318,11 @@ services:
       dockerfile: Dockerfile
     image: pqcqkd/webui-backend:local
     container_name: webui-backend
+    # As few rights as it runs with (tests/test_containers_have_only_the_rights_they_use.py): no capability, and no file system to write to but its volumes.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     depends_on:
       - bb84-kme-a
       - bb84-kme-b
@@ -403,6 +426,12 @@ services:
       dockerfile: Dockerfile
     image: pqcqkd/webui-frontend:local
     container_name: webui-frontend
+    # nginx gives its folders to the user of its workers and starts them as that user: these three, and nothing else.
+    read_only: true
+    tmpfs: [/var/cache/nginx, /var/run, /tmp]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
     depends_on:
       - webui-backend
     ports:
@@ -421,6 +450,11 @@ services:
       dockerfile: services/pqc-validator/Dockerfile
     image: pqcqkd/pqc-validator:local
     container_name: pqc-validator
+    # As few rights as it runs with (tests/test_containers_have_only_the_rights_they_use.py): no capability, and no file system to write to but its volumes.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     environment:
       LOG_LEVEL: INFO
     volumes:

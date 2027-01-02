@@ -48,7 +48,10 @@ services:
     container_name: charlie
     profiles: ["multihop"]
     # No IPC_LOCK: see alice in docker-compose.yml.
-    cap_add: [NET_ADMIN, SYS_MODULE]
+    # as alice and bob in docker-compose.yml
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    security_opt: ["no-new-privileges:true"]
     devices: ["/dev/net/tun:/dev/net/tun"]
     sysctls:
       net.ipv4.conf.all.src_valid_mark: 1

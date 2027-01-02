@@ -29,5 +29,7 @@
  {"file": "services/webui-frontend/src/lib/tls/ownChain.ts", "find": "if (begun !== ended || begun !== blocks.length) return", "put": "if (false) return", "tests": ["vitest", "src/lib/tls/ownChain.test.ts"]},
  {"file": "services/webui-frontend/src/lib/tls/ownChain.ts", "find": "new Set(links.some((x) => !x.authority) ? links.filter((x) => !x.authority) : links)", "put": "new Set(links)", "tests": ["vitest", "src/lib/tls/ownChain.test.ts"]},
  {"file": "services/webui-frontend/src/lib/tls/ownChain.ts", "find": "if (whose === \"Server\" && !protocol.includes(\"SSLv3\")) return", "put": "if (false) return", "tests": ["vitest", "src/lib/tls/ownChain.test.ts"]},
- {"file": "services/webui-frontend/src/lib/tls/ownChain.ts", "find": "if (cipher && !cipher.startsWith(\"TLS_\")) return", "put": "if (false) return", "tests": ["vitest", "src/lib/tls/ownChain.test.ts"]}
+ {"file": "services/webui-frontend/src/lib/tls/ownChain.ts", "find": "if (cipher && !cipher.startsWith(\"TLS_\")) return", "put": "if (false) return", "tests": ["vitest", "src/lib/tls/ownChain.test.ts"]},
+ {"file": "docker-compose.multihop.yml", "find": "cap_add: [NET_ADMIN]", "put": "cap_add: [NET_ADMIN, SYS_MODULE]", "tests": ["pytest", "tests/test_containers_have_only_the_rights_they_use.py"]},
+ {"file": "deploy/docker-compose.cloud.yml", "find": "    cap_drop: [ALL]\n", "put": "", "tests": ["pytest", "tests/test_containers_have_only_the_rights_they_use.py"]}
 ]

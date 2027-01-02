@@ -27,8 +27,8 @@ of saying plain HTTP on every name, and no certificate is asked for. Ports 80
 and 443 must be free. Add
 `-f docker-compose.strongswan.yml --profile ipsec` for the IPsec lane.
 
-The full stack needs the `wireguard` kernel module and privileged containers
-(`NET_ADMIN`/`SYS_MODULE`, `/dev/net/tun`), at least 4 GB of RAM (8 GB to build everything) and
+The full stack needs the `wireguard` kernel module and VPN containers that may change their own
+network (`NET_ADMIN`, `/dev/net/tun`), at least 4 GB of RAM (8 GB to build everything) and
 about 15 GB of free disk. It runs on x86-64 and on arm64 Linux: CI builds the images and starts
 both VPN lanes on each. Docker Desktop on a Mac or on Windows brings a Linux kernel of its own,
 and the lanes have not been tried on it. The simulation-only stack needs no kernel

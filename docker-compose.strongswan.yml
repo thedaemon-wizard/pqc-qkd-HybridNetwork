@@ -115,7 +115,10 @@ services:
     # A peer that is not up yet is a normal transient state at boot,
     # not a reason to stay dead.
     restart: unless-stopped
-    cap_add: [NET_ADMIN, SYS_MODULE]
+    # NET_ADMIN, for the policies and states; not SYS_MODULE (see alice in docker-compose.yml)
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    security_opt: ["no-new-privileges:true"]
     sysctls:
       net.ipv4.ip_forward: 1
       net.ipv4.conf.all.accept_redirects: 0
@@ -173,7 +176,10 @@ services:
     # A peer that is not up yet is a normal transient state at boot,
     # not a reason to stay dead.
     restart: unless-stopped
-    cap_add: [NET_ADMIN, SYS_MODULE]
+    # NET_ADMIN, for the policies and states; not SYS_MODULE (see alice in docker-compose.yml)
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    security_opt: ["no-new-privileges:true"]
     sysctls:
       net.ipv4.ip_forward: 1
       net.ipv4.conf.all.accept_redirects: 0

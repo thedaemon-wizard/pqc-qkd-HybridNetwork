@@ -309,7 +309,9 @@ def main() -> int:
         check(ping(peer("a"), ips["b"], 3) == 3, "(b) 3 of 3 pings from a to b answer after it", results)
         seq_a = [r.get("psk_fp") for r in derived(peer("a"), keys["b"])]
         seq_b = [r.get("psk_fp") for r in derived(peer("b"), keys["a"])]
-        check(seq_a == seq_b and len(seq_a) >= 3,
+        # The first key and the one after the rekey, and between them one more where the rekey came after a rotation: two minutes in most runs, and at once
+        # where the peers shook hands again for the first key (CI, 2027-01-02).
+        check(seq_a == seq_b and len(seq_a) >= 2,
               f"(b) a and b logged the same {len(seq_a)} fingerprints, in the same order", results)
         summary["b"] = {"rekey_handshake": h1, "rekey_after_s": h1 - h0, "fingerprint": fp_r,
                         "changed_by": t_change, "changed_after_rekey_s": t_change - h1, "derivations": len(seq_a),
