@@ -3037,13 +3037,27 @@ jobs:
       # What /protocol-lab's controller writes to each node (row 4.4c.43), held to the YANG module ETSI publishes with
       # GS QKD 015 V2.1.1 (BSD-3-Clause), fetched by its commit id alone into a directory of the runner; nothing of it
       # is copied into this repository, an image or the page. yanglint is Ubuntu's (libyang2-tools).
+      # Kept between runs, since ETSI's server was away for more than an hour on 2 January 2027; its ids are checked either way.
+      - name: Cache ETSI's YANG module of GS QKD 015 V2.1.1
+        id: gs015
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/gs015
+          key: gs015-${{ runner.os }}-f6abcfd5
+
       - name: Fetch ETSI's YANG module of GS QKD 015 V2.1.1 at f6abcfd5
+        if: steps.gs015.outputs.cache-hit != 'true'
         run: |
           src="$RUNNER_TEMP/gs015"
           git init -q "$src"
           for i in 1 2 3; do git -C "$src" fetch -q --depth 1 https://forge.etsi.org/rep/qkd/gs015-ctrl-int-sdn.git f6abcfd5590356f02a3e0c434ebd4f75e25f825a && break; [ "$i" = 3 ] && exit 1; sleep 30; done
           git -C "$src" checkout -q FETCH_HEAD
+
+      - name: It is the commit f6abcfd5 with its files as they were, and yanglint is there
+        run: |
+          src="$RUNNER_TEMP/gs015"
           test "$(git -C "$src" rev-parse HEAD)" = f6abcfd5590356f02a3e0c434ebd4f75e25f825a
+          test -z "$(git -C "$src" status --porcelain)"
           test "$(git -C "$src" rev-parse 'HEAD^{tree}')" = 7b38f7d2dfd6a42dd13e5b19da57cd7dc7b5e2f0
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libyang2-tools
           yanglint --version
