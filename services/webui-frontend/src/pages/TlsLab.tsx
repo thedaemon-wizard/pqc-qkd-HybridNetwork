@@ -15,6 +15,7 @@ import ServerCertificatesPanel from "../components/ServerCertificatesPanel";
 import ShippedMailPanel from "../components/ShippedMailPanel";
 import ShippedPairsPanel from "../components/ShippedPairsPanel";
 import TrustStoresPanel from "../components/TrustStoresPanel";
+import OwnChainPanel from "../components/OwnChainPanel";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import ReplayControls from "../components/replay/ReplayControls";
@@ -474,6 +475,7 @@ export default function TlsLab() {
       <ShippedMailPanel />
       <ServerCertificatesPanel />
       <TrustStoresPanel />
+      <OwnChainPanel />
       </TabPanel>
 
       <TabPanel name="tls" id="psk" open={open}>

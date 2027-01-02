@@ -1,0 +1,35 @@
+name: Planted faults
+
+# Once a week, and when the tool or its list changes: does a test fail when the code is wrong? Each fault of tools/planted-faults/faults.json is put
+# into the code, alone, and the tests that should see it must fail (VERIFICATION_CHECKLIST row 5.5). On 2 January 2027 the first run found a limit on
+# requests that could be taken out without any test noticing.
+on:
+  schedule:
+    - cron: "47 19 * * 6"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/planted-faults.yml
+      - tools/planted-faults/**
+
+permissions:
+  contents: read
+
+jobs:
+  planted-faults:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+      - run: pip install pytest pytest-asyncio httpx -r services/bb84-kme/requirements.txt -r services/webui-backend/requirements.txt -r services/stack-status/requirements.txt
+      - run: npm ci
+        working-directory: services/webui-frontend
+      - run: python3 -I tools/planted-faults/plant.py

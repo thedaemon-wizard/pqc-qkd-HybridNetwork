@@ -95,7 +95,12 @@ ws.onmessage = (e) => {
   }
 };
 const send = (method, params = {}) => new Promise((res) => { const i = ++id; waiting.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
-const evaluate = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.result?.value;
+// An exception in the page comes back as an empty object: on 2027-01-02 that stopped this script at a place that had nothing to do with it.
+const evaluate = async (expression) => {
+  const { exceptionDetails: wrong, result } = (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result ?? {};
+  if (wrong) throw new Error(`in the page: ${wrong.exception?.description ?? wrong.text}\n${expression.slice(0, 200)}`);
+  return result?.value;
+};
 
 // Runs in the page. Overlap is text against text, in each SVG, as it lies on the screen.
 const MEASURE = `(async () => {

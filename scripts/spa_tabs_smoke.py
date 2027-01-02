@@ -4334,6 +4334,23 @@ def values_shipped(t: Tabs, bad: list[str]) -> str:
     drawn = t.js("[...document.querySelectorAll('#tls-trust-stores [data-authority]')].map((g) => [g.dataset.authority, Math.round(g.lastElementChild.getBoundingClientRect().right)])")
     if [n for n, _ in drawn] != list(dict.fromkeys(x["name"] for x in trust["p256"].values())) or sorted(drawn, key=lambda x: x[1]) != sorted(drawn, key=lambda x: (next(w["until"] for w in trust["p256"].values() if w["name"] == x[0]), x[1])):
         bad.append(f"the authorities with P-256 are drawn as {drawn}")
+    # A reader's own chain: the example is read as soon as it stands in the box, and the box can be emptied.
+    own = "(() => { const p = document.querySelector('[data-testid=\"own-chain\"]'); return [p.innerText, [...p.parentElement.querySelectorAll('tbody tr')].map((r) => [...r.cells].map((c) => c.innerText.trim()))]; })()"
+    press = "(name) => { [...document.querySelectorAll('#tls-panel-shipped button')].find((b) => b.textContent === name).click(); }"
+    t.js(f"({press})('Fill in an example')")
+    said, rows = until(t, own, lambda x: x[1])
+    if not said.startswith("Example Issuing CA 1 has a key of ECDSA P-256.") or [r[1:4] for r in rows] != [["shop.example (a server)", "Example Issuing CA 1", "ECDSA P-256"], ["Example Issuing CA 1 (an authority)", "Example Root", "ECDSA P-256, of an authority"]]:
+        bad.append(f"the example chain reads {said!r}, {rows}")
+    t.js(f"({press})('Clear')")
+    if (after := until(t, own, lambda x: not x[1])) != ["Nothing pasted yet.", []]:
+        bad.append(f"after Clear the chain's part says {after}")
+    # ... and a private key does not stay in it, nor anything that came with it.
+    typed = "(text) => { const b = document.querySelector('[aria-label=\"Certificates of your site\"]'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(b, text); b.dispatchEvent(new Event('input', {bubbles: true})); }"
+    t.js(f"({typed})({json.dumps('-----BEGIN CERTIFICATE-----  PuTTY-User-Key-File-3: AAAA')})")
+    said, left = until(t, "[document.querySelector('[data-testid=\"own-chain\"]').innerText, document.querySelector('[aria-label=\"Certificates of your site\"]').value]", lambda x: "private key" in x[0])
+    if "Nothing was read" not in said or left:
+        bad.append(f"with a private key the chain's part says {said!r}, and {len(left)} characters stay in the box")
+    t.js(f"({press})('Fill in an example')")
     for n, s in {**given["servers"], **mailers}.items():
         use(t, "select", "Server that is given the certificate", bad, n)
         for m in marks if s["takes"] else marks[-1:]:
