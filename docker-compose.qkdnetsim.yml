@@ -24,6 +24,11 @@ services:
       dockerfile: services/qkdnetsim-kme/Dockerfile
     image: pqcqkd/qkdnetsim-kme:local
     container_name: qkdnetsim-kme
+    # as the KMEs in docker-compose.yml
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     profiles: ["crossvalidate"]
     environment:
       SAE_ID: ALICE

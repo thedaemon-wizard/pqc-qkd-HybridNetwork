@@ -4,6 +4,10 @@ on:
   push:
     branches: [ main ] # Specify the main branch you want to sync
 
+# The copy goes out with a token of its own; GitHub's only has to read.
+permissions:
+  contents: read
+
 jobs:
   codeberg_mirror:
     runs-on: ubuntu-latest

@@ -26,7 +26,7 @@
 #     and reaches pqc-validator on backend-net. Both qkd-net and backend-net are
 #     internal.
 #
-# The privileged WireGuard nodes (cap NET_ADMIN/SYS_MODULE, /dev/net/tun)
+# The privileged WireGuard nodes (cap NET_ADMIN, /dev/net/tun)
 # require a real kernel with the wireguard module.
 # See deploy/README.md for how to start and check it.
 # ============================================================
@@ -107,6 +107,11 @@ services:
   kme-relay:
     image: caddy:2-alpine
     container_name: kme-relay
+    # It only passes requests on: no capability, and nothing to write to (tests/test_containers_have_only_the_rights_they_use.py).
+    read_only: true
+    tmpfs: [/config, /data]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
     depends_on:
       - bb84-kme-a
