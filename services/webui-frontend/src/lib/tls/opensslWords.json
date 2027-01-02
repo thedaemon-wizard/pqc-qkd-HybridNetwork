@@ -1,0 +1,89 @@
+{
+ "measured": "2027-01-02",
+ "systems": {
+  "Ubuntu 22.04": {
+   "openssl": "OpenSSL 3.0.2",
+   "writes": [
+    "Server Temp Key: X25519, 253 bits",
+    "New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384"
+   ]
+  },
+  "Ubuntu 24.04": {
+   "openssl": "OpenSSL 3.0.13",
+   "writes": [
+    "Server Temp Key: X25519, 253 bits",
+    "New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384"
+   ]
+  },
+  "Ubuntu 26.04": {
+   "openssl": "OpenSSL 3.5.5",
+   "writes": [
+    "Negotiated TLS1.3 group: X25519MLKEM768",
+    "New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384"
+   ]
+  },
+  "Debian 12": {
+   "openssl": "OpenSSL 3.0.22",
+   "writes": [
+    "Server Temp Key: X25519, 253 bits",
+    "New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384"
+   ]
+  },
+  "Debian 13": {
+   "openssl": "OpenSSL 3.5.10",
+   "writes": [
+    "Negotiated TLS1.3 group: X25519MLKEM768",
+    "New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384"
+   ]
+  },
+  "RHEL 9": {
+   "openssl": "OpenSSL 3.5.10",
+   "writes": [
+    "Peer Temp Key: X25519, 253 bits",
+    "New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384"
+   ]
+  },
+  "RHEL 9, DEFAULT:PQ": {
+   "openssl": "OpenSSL 3.5.10",
+   "writes": [
+    "Negotiated TLS1.3 group: X25519MLKEM768",
+    "New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384"
+   ],
+   "set": "update-crypto-policies --set DEFAULT:PQ"
+  },
+  "RHEL 10": {
+   "openssl": "OpenSSL 3.5.10",
+   "writes": [
+    "Negotiated TLS1.3 group: X25519MLKEM768",
+    "New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384"
+   ]
+  },
+  "Amazon Linux 2023": {
+   "openssl": "OpenSSL 3.5.8",
+   "writes": [
+    "Peer Temp Key: X25519, 253 bits",
+    "New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384"
+   ]
+  },
+  "openSUSE Leap 16.0": {
+   "openssl": "OpenSSL 3.5.0",
+   "writes": [
+    "Negotiated TLS1.3 group: X25519MLKEM768",
+    "New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384"
+   ]
+  },
+  "Fedora 45": {
+   "openssl": "OpenSSL 4.0.4",
+   "writes": [
+    "Negotiated TLS1.3 group: X25519MLKEM768",
+    "New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384"
+   ]
+  },
+  "LibreSSL, Alpine": {
+   "openssl": "LibreSSL 4.4.1",
+   "writes": [
+    "New, TLSv1/SSLv3, Cipher is TLS_AES_256_GCM_SHA384"
+   ]
+  }
+ }
+}

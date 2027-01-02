@@ -6,7 +6,8 @@ name: Linux as shipped
 # (tools/shipped-pairs/measure.py, checklist rows 4.4m.3 to 4.4m.7). The second job measures whether Debian's OpenSSL still cuts its messages as /tls
 # calculates (tools/tls-both-ends/measure.py, row 4.4g.60), and the third which of the servers take a certificate with ML-DSA, in how many round trips, and
 # which clients can check it (tools/shipped-pairs/certificates.py, rows 4.4m.8 and 4.4m.9).
-# The fourth reads whom the systems and runtimes trust: which authorities with ECDSA P-256 are still on their lists (tools/shipped-pairs/trust.py, row 4.4m.10).
+# The fourth reads whom the systems and runtimes trust: which authorities with ECDSA P-256 are still on their lists (tools/shipped-pairs/trust.py, row 4.4m.10),
+# and the fifth what the openssl of each system writes of one post-quantum server (tools/shipped-pairs/words.py, row 4.4m.13).
 on:
   schedule:
     - cron: "41 20 * * 0"
@@ -15,6 +16,7 @@ on:
     paths:
       - .github/workflows/shipped-pairs.yml
       - services/webui-frontend/src/lib/tls/measuredBothEnds.json
+      - services/webui-frontend/src/lib/tls/opensslWords.json
       - services/webui-frontend/src/lib/tls/serverCertificates.json
       - services/webui-frontend/src/lib/tls/shippedPairs.json
       - services/webui-frontend/src/lib/tls/trustStores.json
@@ -56,3 +58,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 -I tools/shipped-pairs/trust.py --check services/webui-frontend/src/lib/tls/trustStores.json
+
+  openssl-words:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -I tools/shipped-pairs/words.py --check services/webui-frontend/src/lib/tls/opensslWords.json
