@@ -13,6 +13,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- `/protocol-lab` sets 52 key rates that deployed links report, in Europe and Japan, against the loss of each channel, with this project's simulated link beside them, for a key from each second of pulses and from each ten minutes'. At 4 to 5 dB two of the reports lie 600 times apart (checklist row 4.4c.52).
 - `/tls`, tab "Linux as shipped", shows what the openssl of each system writes of one and the same post-quantum server: half of the ten systems name X25519, because their version has no hybrid or their settings leave it out. Asked again every week (`tools/shipped-pairs/words.py`; checklist row 4.4m.13).
 - A link to a page says which page it is: the HTML of each route, and of `/tls?tab=shipped`, has a title, a sentence and a picture of its own for search engines and for the sites where links are shared, and the site has a `robots.txt` and a `sitemap.xml` (`services/webui-frontend/pageHeads.ts`; checklist row 4.8.30).
 - Once a week ZAP's baseline, which reads the pages' HTML and headers and does not attack, goes over a copy of the site that the run starts, and zizmor over the workflows; a new warning fails the run (`.github/workflows/own-scan.yml`; row 6.16). The site now sends a `Permissions-Policy` that leaves camera, microphone, location, payment and USB to nobody.

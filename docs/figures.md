@@ -127,6 +127,7 @@ can be compared with published ones, [`keyrate.md`](keyrate.md) does it.
 | `components/TrustStoresPanel.tsx` | `/tls`, whom the shipped lists trust | each authority with a key of ECDSA P-256, the day on which it ends, and the day from which the browsers are to take such keys no more; a job reads the lists again each week (`lib/tls/trustStores.test.ts`) |
 | `components/TunnelEndPanel.tsx` | `/vpn`, when a tunnel cannot be renewed | two gateways, and the way their packets took at each step: counts measured on two nodes of the lane's image, which CI measures again (`lib/vpn/tunnelEnd.test.ts`) |
 | `components/RateAgainstLength.tsx`, `components/RateAgainstLoss.tsx` | `/physics`, `/protocol-lab` | charts of key rates; the second has published measurements beside the source's own model |
+| `components/DeployedLinksPanel.tsx` | `/protocol-lab`, deployed links | key rates that deployed links report, against the loss of each, and this project's model as two lines |
 | `pages/Overview.tsx` | `/`, tab Status | which key protects which tunnel in the two lanes; the layering of arXiv:2604.05599 with what this project adds |
 | `pages/HybridCosts.tsx` | `/`, tab What it costs | charts of recorded sizes and times, with another group's beside them |
 | `components/PublishedSessionsPanel.tsx` | `/`, tab What it costs | another group's set-up times of strongSwan, each a dot, on the waits this project counts with |

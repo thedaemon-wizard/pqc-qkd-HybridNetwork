@@ -451,6 +451,25 @@ network, named in an early plan, was not used: no source for one was found.
 | Thuringia medical-data chain (4 nodes, 2026) | Dosan et al., [arXiv:2608.18869](https://arxiv.org/abs/2608.18869) (above) |
 | Nicosia, Cyprus (7 nodes, 2026) | [arXiv:2609.24561v1](https://arxiv.org/abs/2609.24561v1), CC BY 4.0: M. Minder *et al.*, *A Reconfigurable Multilayer Quantum Key Distribution Network over Existing Metropolitan Fibre*. Rates, QBERs and availability from Table I, lengths and losses from Table S3, the rate model from Supplementary Note 2 and Table S4; read 2026-12-29 |
 
+"What deployed links give" on `/protocol-lab` sets those networks' links beside these, each read in the source on 2027-01-02, the works
+with a published form in their arXiv version. They were found with QRO-Route, *Public dataset of European QKD network deployments* (I. Cvitić,
+version 0.8.1, [doi:10.5281/zenodo.25732176](https://doi.org/10.5281/zenodo.25732176), CC BY 4.0), whose lengths and losses
+for Cambridge and Vienna and the spans of Madrid are those of this page; it gives Madrid's two wavelengths as one average.
+
+| Link | Source |
+|---|---|
+| UK Quantum Network, Cambridge to Bradley Stoke | National Dark Fibre Facility, [case-study-uk-quantum-network](https://www.ndff.ac.uk/news/case-study-uk-quantum-network) (7 June 2024), Table 1 |
+| Padua, 3.4 km | M. Avesani *et al.*, Opt. Lett. 46, 2848 (2021), [arXiv:2012.08457](https://arxiv.org/abs/2012.08457) |
+| Padua, 13 km | M. Avesani *et al.*, J. Lightwave Technol. 40, 1658 (2022), [arXiv:2109.13558](https://arxiv.org/abs/2109.13558) |
+| Florence, a loop of 40 km | D. Bacco *et al.*, EPJ Quantum Technol. 6, 5 (2019), [doi:10.1140/epjqt/s40507-019-0075-x](https://doi.org/10.1140/epjqt/s40507-019-0075-x) |
+| Trieste to Postojna and to Rijeka, Ljubljana to Postojna | D. Ribezzo *et al.*, Adv. Quantum Technol. 6, 2200061 (2023), [arXiv:2203.11359](https://arxiv.org/abs/2203.11359), Table I |
+| Hannover to Braunschweig, 79 km | J. Yang *et al.*, Light Sci. Appl. 13, 150 (2024), [doi:10.1038/s41377-024-01488-0](https://doi.org/10.1038/s41377-024-01488-0) |
+| Barcelona, 25 km | OPENQKD deliverable [D8.7](https://openqkd.eu/wp-content/uploads/2024/05/D8-7.pdf), section 3.17 |
+| Trnava to Trenčín and Bratislava to Nitra | G. Borges *et al.*, [arXiv:2611.17265](https://arxiv.org/abs/2611.17265)v1, Fig. 1 and section 3.2 |
+| Linköping to Nyköping, and on to Stockholm | M. Clason *et al.*, *Deployed trusted-node quantum key distribution over 300 km with a multi-core fiber access link*, [arXiv:2606.06107](https://arxiv.org/abs/2606.06107) |
+| Madrid, the systems with continuous variables | the same deliverable, section 3.18: the loss of each channel and its rate as the devices measured them; the lengths from Fig. 2 of the work above |
+| Beyond the figure: Frankfurt to Kehl, and Bratislava to St. Pölten | M. Pittaluga *et al.*, [arXiv:2405.11990](https://arxiv.org/abs/2405.11990); S. P. Neumann *et al.*, Nat. Commun. 13, 6134 (2022), [doi:10.1038/s41467-022-33919-0](https://doi.org/10.1038/s41467-022-33919-0) |
+
 "One key through the layers of a QKD network" on `/protocol-lab` is drawn after ITU-T Y.3800 (10/2019), *Overview on networks supporting
 quantum key distribution*, Figure 3; its relay is case 2 of the note in clause 8.2.2. Read 2026-12-29.
 

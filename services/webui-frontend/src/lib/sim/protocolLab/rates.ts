@@ -37,6 +37,12 @@ export type ModelRate =
   | { bps: number; lossShown: string; by: "project" | "source" }
   | { bps: null; why: string };
 
+/** The seconds of pulses from which the running stack's model makes one key. */
+export const BLOCK_S = BUNDLED_PARAMS.blockSizeN / BUNDLED_PARAMS.pulseRateHz;
+
+/** This project's simulated link at a loss, in bit/s, with a key from each block of so many seconds: the lines beside the reported links. */
+export const projectRateAtLoss = (lossDb: number, blockS: number = BLOCK_S): number => skrBpsForLink({ ...BUNDLED_PARAMS, blockSizeN: blockS * BUNDLED_PARAMS.pulseRateHz }, { lossDb });
+
 export function modelRateFor(link: PresetLink): ModelRate {
   // The only non-"qkd" kind is Thuringia's keystore hop, whose source says the
   // keys were previously generated and stored, not how -- so this names what the
@@ -56,7 +62,7 @@ export function modelRateFor(link: PresetLink): ModelRate {
   if (link.medium !== "fibre") return { bps: null, why: "not a fibre link" };
   if (!link.loss) return { bps: null, why: "no reported loss" };
   if (link.lossIsNotTheQuantumChannels) return { bps: null, why: `not modelled: ${link.lossIsNotTheQuantumChannels}` };
-  const bps = skrBpsForLink(BUNDLED_PARAMS, { lossDb: quantityValue(link.loss) });
+  const bps = projectRateAtLoss(quantityValue(link.loss));
   return { bps, lossShown: shown(link.loss), by: "project" };
 }
 
