@@ -1,6 +1,7 @@
 import { basicConstraints, nameText, readCertificate, subjectAltNames, type Certificate } from "../pki/x509";
 import { EC_OID, OID, TRAD_OID } from "../pki/oids";
 import { decode, equalBytes, expect, readInteger, readOid, TAG } from "../pki/der";
+import { isPostQuantum } from "./shippedPairs";
 import { WEAK } from "./trustStores";
 
 /**
@@ -9,8 +10,12 @@ import { WEAK } from "./trustStores";
  * to know whom it names, and not whether it is genuine.
  */
 export interface Link { name: string; signedBy: string; key: string; p256: boolean; authority: boolean; selfSigned: boolean; ends: string }
+/** What the text says of the key exchange (checklist row 4.4m.12); `group` as OpenSSL writes it, or "" where none is named. */
+export interface Exchange { group: string; tone: "good" | "weak" | "bad"; says: string }
 export interface Reading {
   links: Link[];
+  /** Nothing, where the text has certificates alone. */
+  exchange?: Exchange;
   /** Why nothing is read, or what stands in the way of a clear answer. */
   refused?: string;
   tone: "good" | "weak" | "bad" | "none";
@@ -47,12 +52,37 @@ const partsOf = (dn: Certificate["subject"]) => dn.children.flatMap((rdn) => rdn
 const short = (dn: Certificate["subject"]) => { const parts = partsOf(dn); return parts.find((x) => / - R\d+$/.test(x[1]))?.[1] ?? parts.find((x) => x[0] === OID.commonName)?.[1] ?? nameText(dn); };
 const list = (names: string[]) => (names.length < 2 ? names.join() : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
+/** The three hybrids of RFC 10024, asked for at once: a server may have another than the one that the program offers by itself. */
+export const ASK_FOR_ALL = "-groups X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024";
+const SAME = { prime256v1: "P-256", secp256r1: "P-256", secp384r1: "P-384", secp521r1: "P-521", x25519: "X25519", x448: "X448" } as Record<string, string>;
+/**
+ * The key exchange of a connection, from what `openssl s_client` writes of it. OpenSSL has X25519MLKEM768 and writes "Peer Temp Key" since the same version, 3.5.0;
+ * before, and in LibreSSL, it is "Server Temp Key". So the words tell whether the program could have had a post-quantum one (apps/lib/s_cb.c of each release).
+ * LibreSSL is known by "TLSv1/SSLv3" beside a cipher of TLS 1.3; it has the hybrid from 4.3 on.
+ */
+export function readExchange(text: string): Exchange | undefined {
+  const made = [...text.matchAll(/^[ \t>]*(?:New|Reused), ([^,\n]+), Cipher is (\S+)/gm)], keys = [...text.matchAll(/^[ \t>]*(Peer|Server|Negotiated) (?:Temp Key|TLS1\.3 group): (?:ECDH, )?([\w-]+)/gm)];
+  const weak = (says: string, group = ""): Exchange => ({ group, tone: "weak", says });
+  if (made.length > 1 || keys.length > 1) return weak("This text has more than one connection. Paste one, and its key exchange is read.");
+  if (!made.length && !keys.length) return undefined;
+  const [, protocol = "", cipher = ""] = made[0] ?? [], [, whose = "", written = ""] = keys[0] ?? [], group = SAME[written] ?? written;
+  if (cipher === "(NONE)") return weak("No connection came about, so nothing is known of the key exchange. If you asked for certain groups, the server lacks them only if the same command without -groups connects.");
+  if (cipher && !cipher.startsWith("TLS_")) return weak("The connection is TLS 1.2 or older, which has no post-quantum key exchange and is to get none (RFC 9851 section 2). The reason is the server, an option such as -tls1_2, or a program without TLS 1.3.", group);
+  if (isPostQuantum(group)) return { group, tone: "good", says: `The key exchange was ${group}, which is post-quantum.` };
+  if (whose === "Server" && !protocol.includes("SSLv3")) return weak(`The key exchange was ${group}, which is not post-quantum. This says nothing of the server: OpenSSL before version 3.5 has no post-quantum one to offer, unless a provider was added. Try a newer one.`, group);
+  if (whose === "Server") return weak(`The key exchange was ${group}, which is not post-quantum. LibreSSL has X25519MLKEM768 from version 4.3 on: with an older one this says nothing of the server.`, group);
+  if (group) return { group, tone: "bad", says: `The key exchange was ${group}, which is not post-quantum. Your openssl has X25519MLKEM768, so the server did not take it, or the settings of your system or an option left it out, as the default settings of RHEL 9 do. `
+    + `To know whether the server has any, add ${ASK_FOR_ALL} to the command.` };
+  return weak("The text does not name the key exchange. LibreSSL 4.4.1 writes nothing where it is X25519MLKEM768, and OpenSSL before 3.5 nothing where a provider added it.");
+}
+
 export function readOwnChain(text: string): Reading {
-  const none = (refused: string, tone: Reading["tone"] = "none"): Reading => ({ links: [], refused, tone, says: [] });
+  if (PRIVATE.test(text)) return { links: [], refused: HAS_PRIVATE_KEY, tone: "bad", says: [] };
+  const exchange = readExchange(text), none = (refused: string, tone: Reading["tone"] = "none"): Reading => ({ links: [], exchange, refused, tone, says: [] });
   if (!text.trim()) return none("Nothing pasted yet.");
-  if (PRIVATE.test(text)) return none(HAS_PRIVATE_KEY, "bad");
   const begun = text.match(/-----BEGIN [A-Z0-9 ]{0,40}CERTIFICATE-----/g)?.length ?? 0, ended = text.match(/-----END [A-Z0-9 ]{0,40}CERTIFICATE-----/g)?.length ?? 0;
   const blocks = begun === ended ? text.match(/-----BEGIN (?:X509 )?CERTIFICATE-----[\s\S]*?-----END (?:X509 )?CERTIFICATE-----/g) ?? [] : [];
+  if (!begun && !ended && exchange?.says.startsWith("No connection")) return none("No connection came about, so there are no certificates either.", "weak");
   if (begun !== ended || begun !== blocks.length) return none(`Nothing was read, as a certificate here is not whole: each needs its line with BEGIN CERTIFICATE and its line with END CERTIFICATE. ${OTHER_FORMS}`, "weak");
   if (!blocks.length) return none(`No certificate in this text. It should have lines with BEGIN CERTIFICATE. ${OTHER_FORMS}`, "weak");
   if (blocks.length > MOST) return none(`${blocks.length} certificates: a server sends a few. This reads up to ${MOST}.`, "weak");
@@ -87,10 +117,13 @@ export function readOwnChain(text: string): Reading {
   const gap = certs.findIndex((c, i) => i > 0 && !equalBytes(certs[i - 1].issuer.raw, c.subject.raw));
   if (gap > 0) says.push(`Certificate ${gap + 1} did not sign certificate ${gap}, by their names: this is not one chain in its order.`);
   if (links.some((x) => !x.authority && x.p256)) says.push("The server's own key has P-256. That is not part of this change; Google and Microsoft advise to move it too.");
-  return { links, tone: concerned ? "bad" : servers.length || !links.some((x) => x.authority) ? "weak" : "good", says: [...new Set(says)] };
+  return { links, exchange, tone: concerned ? "bad" : servers.length || !links.some((x) => x.authority) ? "weak" : "good", says: [...new Set(says)] };
 }
 
-/** A chain made for this page with OpenSSL: a server's certificate and the authority that signed it, both with P-256, below a root with P-384. */
+/**
+ * What openssl would print of a server with a chain made for this page with OpenSSL: a server's certificate and the authority that signed it, both with P-256,
+ * below a root with P-384; and two of its lines on the connection.
+ */
 export const EXAMPLE = `-----BEGIN CERTIFICATE-----
 MIIBuTCCAV+gAwIBAgIULT7YLmmMB8vJw9IZ7T6uy2ExgZ8wCgYIKoZIzj0EAwIw
 NzEWMBQGA1UECgwNRXhhbXBsZSBUcnVzdDEdMBsGA1UEAwwURXhhbXBsZSBJc3N1
@@ -116,4 +149,8 @@ KoZIzj0EAwIDaAAwZQIwI3rAlf5wuuIOhwPucj9N7QgTPyOGnI9ZxC5E1v9at4Rd
 nAF/puCHSaJt/VvkX4aJAjEAk0QiuELsttNOgO85jwe3uRjylEP82zZ4YVEeSKo8
 vtCV4f2U1jUbHQ/G+c4QC5s2
 -----END CERTIFICATE-----
+---
+Negotiated TLS1.3 group: X25519MLKEM768
+---
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
 `;

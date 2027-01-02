@@ -1,7 +1,8 @@
 import { X509Certificate } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import cases from "./ownChainCases.json";
-import { EXAMPLE, HAS_PRIVATE_KEY, readOwnChain } from "./ownChain";
+import connections from "./ownChainConnections.json";
+import { ASK_FOR_ALL, EXAMPLE, HAS_PRIVATE_KEY, readExchange, readOwnChain } from "./ownChain";
 
 const blocks = (text: string) => text.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g)!;
 const pem = (b64: string) => `-----BEGIN CERTIFICATE-----\n${b64}\n-----END CERTIFICATE-----\n`;
@@ -92,11 +93,63 @@ describe("the certificates that a reader pastes", () => {
     expect(refused("  ")).toBe("Nothing pasted yet.");
     expect(refused("shop.example")).toContain("No certificate in this text");
     // a block that is not whole is told, and not passed over: the authority in it could be the one with P-256
-    for (const cut of [EXAMPLE.trimEnd().replace(/\n[^\n]*$/, ""), leaf + issuing.replace("-----BEGIN CERTIFICATE-----", ""), leaf + issuing.replaceAll(" CERTIFICATE", " TRUSTED CERTIFICATE")]) expect(refused(cut)).toContain("a certificate here is not whole");
+    for (const cut of [(leaf + issuing).replace(/\n-----END CERTIFICATE-----$/, ""), leaf + issuing.replace("-----BEGIN CERTIFICATE-----", ""), leaf + issuing.replaceAll(" CERTIFICATE", " TRUSTED CERTIFICATE")]) expect(refused(cut)).toContain("a certificate here is not whole");
     expect(refused("-----BEGIN CERTIFICATE-----\n".repeat(40000))).toContain("a certificate here is not whole");
     expect(refused(leaf.repeat(21))).toContain("21 certificates");
     expect(refused(`${leaf}\n${issuing.replace(/\n.{40}/, "\nAAAA")}`)).toMatch(/^Certificate 2 cannot be read: /);
     expect(readOwnChain(`CONNECTED(00000003)\n 0 s:CN=shop.example\n${EXAMPLE}\nServer certificate\r\n`).links.length).toBe(2);
     expect(readOwnChain(EXAMPLE.replace(/\n/g, "\r\n")).links.length).toBe(2);
+  });
+});
+
+/**
+ * The key exchange that openssl names (checklist row 4.4m.12). What six versions printed of two sites on 2 January 2027, one that takes X25519MLKEM768 and one
+ * that did not; the name of each case says which, and with which option.
+ */
+describe("the key exchange of a pasted connection", () => {
+  const at = (name: string) => readExchange(connections[name as keyof typeof connections])!;
+
+  it("is called post-quantum where it was, and never where it was not", () => {
+    for (const name of Object.keys(connections)) {
+      const was = /: takes X25519MLKEM768( with -groups X25519MLKEM768)?$/.test(name) && !/3\.0\.|of RHEL 9: takes X25519MLKEM768$|LibreSSL/.test(name);
+      expect(at(name).tone === "good", name).toBe(was);
+      if (was) expect(at(name), name).toEqual({ group: "X25519MLKEM768", tone: "good", says: "The key exchange was X25519MLKEM768, which is post-quantum." });
+    }
+  });
+
+  it("says of the server only what the program could see", () => {
+    for (const old of ["OpenSSL 3.0.2", "OpenSSL 3.0.22"]) for (const site of ["takes X25519MLKEM768", "does not take it"]) expect(at(`${old}: ${site}`)).toMatchObject({ group: "X25519", tone: "weak", says: expect.stringContaining("This says nothing of the server") });
+    for (const now of ["OpenSSL 3.5.5", "OpenSSL 4.0.4", "OpenSSL 3.5.10 of RHEL 9"]) {
+      expect(at(`${now}: does not take it`)).toMatchObject({ group: "X25519", tone: "bad", says: expect.stringContaining("the server did not take it, or the settings of your system") });
+      expect(at(`${now}: does not take it with -groups X25519MLKEM768`).says).toBe("No connection came about, so nothing is known of the key exchange. If you asked for certain groups, the server lacks them only if the same command without -groups connects.");
+      expect(at(`${now}: takes X25519MLKEM768 with -groups X25519MLKEM768`).tone).toBe("good");
+      expect(at(`${now}: takes X25519MLKEM768 with -groups P-256`).group).toBe("P-256");
+    }
+    // another hybrid is one too, and the advice asks for all three
+    for (const g of ["SecP256r1MLKEM768", "SecP384r1MLKEM1024"]) expect(readExchange(`Negotiated TLS1.3 group: ${g}\nNew, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384`)?.tone).toBe("good");
+    expect(at("OpenSSL 3.5.5: does not take it").says).toContain(ASK_FOR_ALL);
+    expect(at("LibreSSL 4.4.1: does not take it")).toMatchObject({ group: "X25519", tone: "weak", says: expect.stringContaining("LibreSSL has X25519MLKEM768 from version 4.3 on") });
+    // a session that was resumed has its group in small letters
+    expect(readExchange("Negotiated TLS1.3 group: x25519\nReused, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384")).toMatchObject({ group: "X25519", tone: "bad" });
+    // LibreSSL has no line for the hybrid: that is said, and not guessed
+    expect(at("LibreSSL 4.4.1: takes X25519MLKEM768")).toMatchObject({ group: "", tone: "weak", says: expect.stringContaining("does not name the key exchange") });
+  });
+
+  it("is none that is post-quantum in TLS 1.2", () => {
+    const old = Object.keys(connections).filter((x) => x.endsWith("-tls1_2"));
+    expect(old.length).toBe(6);
+    for (const name of old) expect(at(name), name).toMatchObject({ tone: "weak", says: expect.stringMatching(/^The connection is TLS 1\.2 or older.*an option such as -tls1_2/) });
+  });
+
+  it("is read beside the certificates, and not from two connections, certificates alone or a text with a private key", () => {
+    expect(readOwnChain(EXAMPLE).exchange?.group).toBe("X25519MLKEM768");
+    expect(readOwnChain(leaf + issuing).exchange).toBeUndefined();
+    expect(readOwnChain(connections["OpenSSL 3.5.5: takes X25519MLKEM768"])).toMatchObject({ exchange: { tone: "good" }, refused: expect.stringContaining("No certificate in this text") });
+    expect(readExchange(`${connections["OpenSSL 3.5.5: takes X25519MLKEM768"]}\n${connections["OpenSSL 3.5.5: does not take it"]}`)).toMatchObject({ tone: "weak", says: expect.stringContaining("more than one connection") });
+    expect(readExchange(`Negotiated TLS1.3 group: X25519MLKEM768\n${connections["OpenSSL 3.5.5: does not take it"]}`)?.tone).toBe("weak"); // -brief has no line with "New"
+    expect(readExchange(connections["OpenSSL 3.5.5: takes X25519MLKEM768"].replace(/^/gm, "  > "))?.tone).toBe("good"); // as a mail quotes it
+    expect(readOwnChain(connections["OpenSSL 3.5.5: does not take it with -groups X25519MLKEM768"]).refused).toBe("No connection came about, so there are no certificates either.");
+    expect(readOwnChain(`${EXAMPLE}PuTTY-User-Key-File-3`).exchange).toBeUndefined();
+    expect(readExchange(EXAMPLE.replace(/\n/g, "\r\n"))?.group).toBe("X25519MLKEM768");
   });
 });
