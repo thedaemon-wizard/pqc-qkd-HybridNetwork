@@ -4322,8 +4322,9 @@ def values_shipped(t: Tabs, bad: list[str]) -> str:
     asked = lambda c: "not tried" if not c else c["name"] + (f": {c['needs']}" if c["needs"] else "")  # noqa: E731
     mailers = {f"{n}, {what}": m for n, of in given["mail"].items() for what, m in of.items() if m}
     want = [[[f"{n}: {s['version']}", ready(s), asked(s["client"]), *trips(s)] for n, s in given["servers"].items()], [[f"{n}: {s['version']}", ready(s), *trips(s)] for n, s in mailers.items()],
-            [[f"{n}: {v['version']}", *(f"{v['trips'][m]} round trips" for m in marks)] for n, v in given["openvpn"].items()]]
-    got = t.js("['Server given the certificate', 'Mail server given the certificate', 'OpenVPN on'].map((first) => [...document.querySelectorAll('#tls-panel-shipped table')].filter((x) => x.rows[0].cells[0].innerText === first).flatMap((x) => [...x.tBodies[0].rows].map((r) => [...r.children].map((c) => c.innerText.trim()))))")
+            [[f"{n}: {v['version']}", *(f"{v['trips'][m]} round trips" for m in marks)] for n, v in given["openvpn"].items()],
+            [[n, *("yes" if c[by] else "no" for by in ("from_mldsa", "from_ecdsa"))] for n, c in [*((f"{n}: {c['version']}", c) for n, c in given["runtimes"].items()), *((f"{n}: curl and Python", of["curl"]) for n, of in given["systems"].items())]]]
+    got = t.js("['Server given the certificate', 'Mail server given the certificate', 'OpenVPN on', 'Client that checks the certificate'].map((first) => [...document.querySelectorAll('#tls-panel-shipped table')].filter((x) => x.rows[0].cells[0].innerText === first).flatMap((x) => [...x.tBodies[0].rows].map((r) => [...r.children].map((c) => c.innerText.trim()))))")
     bad += [f"a table of certificates: {a}, not {b}" for g, w in zip(got, want, strict=True) for a, b in zip(g + [None] * len(w), w, strict=False) if a != b]
     for n, s in {**given["servers"], **mailers}.items():
         use(t, "select", "Server that is given the certificate", bad, n)
@@ -4334,7 +4335,7 @@ def values_shipped(t: Tabs, bad: list[str]) -> str:
             n_trips, packets = s["answers"].get(m, (0, 0))[:2]
             if drawn != packets or (f"after {'one round trip' if n_trips == 1 else f'{n_trips} round trips'}." not in said if packets else not said.startswith("Not taken: ")):
                 bad.append(f"{n} with {m}: {drawn} packets drawn of {packets}, and it says {said!r}")
-    return f"{len(record['pairs'])} pairs of systems, {len(programs)} programs, {len(servers)} servers, {len(ends) ** 2} ways of a mail, {len(fetched)} programs that read it, certificates for {len(given['servers']) + len(mailers)} servers"
+    return f"{len(record['pairs'])} pairs of systems, {len(programs)} programs, {len(servers)} servers, {len(ends) ** 2} ways of a mail, {len(fetched)} programs that read it, certificates for {len(given['servers']) + len(mailers)} servers, and {len(given['runtimes']) + len(given['systems'])} clients that check one"
 
 
 #: What /protocol-lab has for a run (row 4.4c.2), in free play and, below it, in a cited scenario.

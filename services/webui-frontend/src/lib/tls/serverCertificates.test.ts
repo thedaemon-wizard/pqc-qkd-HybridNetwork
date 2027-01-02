@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { MSS } from "./bothEnds";
-import { answerWord, CERTIFICATES, certificateSteps, CHOICES, clientWord, MAIL_CHOICES, says, SIGNATURES, takenBy, verdict, way, WINDOW } from "./serverCertificates";
-import { SERVERS, SHIPPED, SYSTEMS } from "./shippedPairs";
+import { answerWord, CERTIFICATES, certificateSteps, CHECKERS, checkWord, CHOICES, clientWord, MAIL_CHOICES, says, SIGNATURES, takenBy, verdict, way, WINDOW, type Checks } from "./serverCertificates";
+import { PROGRAMS, SERVERS, SHIPPED, SYSTEMS } from "./shippedPairs";
 
-/** The record of tools/shipped-pairs/certificates.py and what /tls draws and says of it (checklist row 4.4m.8). */
+/** The record of tools/shipped-pairs/certificates.py and what /tls draws and says of it (checklist rows 4.4m.8 and 4.4m.9). */
 const taken = CHOICES.filter((c) => takenBy(c).takes), cases = taken.flatMap((c) => SIGNATURES.map((s) => [c, s] as const));
 
 describe("the certificates that servers take", () => {
@@ -61,6 +61,24 @@ describe("the certificates that servers take", () => {
     expect(verdict("Caddy").text).toBe("Taken, with the key as its seed alone.");
     expect(CHOICES.filter((c) => clientWord(c).word.endsWith("fails"))).toEqual([]);
     for (const n of ["MySQL", "MariaDB"] as const) expect(takenBy(n).names_root!.slice(0, 3), n).toEqual([2, 12, 10]);
+  });
+
+  it("says which clients can check it, by who signed the certificate (row 4.4m.9)", () => {
+    const { runtimes, systems } = CERTIFICATES, kind = (c: Checks) => `${c.from_mldsa ? "yes" : "no"}, ${c.from_ecdsa ? "yes" : "no"}`;
+    expect(Object.keys(runtimes)).toEqual(PROGRAMS);
+    for (const n of PROGRAMS) expect(runtimes[n].version, n).toBe(SHIPPED.programs[n].version);
+    expect(PROGRAMS.filter((n) => kind(runtimes[n]) === "no, no")).toEqual(["Java 17", "Java 21", "Java 25", "Java 27", "Erlang/OTP 27"]);
+    expect(PROGRAMS.filter((n) => kind(runtimes[n]) === "no, yes")).toEqual(["Go 1.27"]);
+    expect(Object.keys(systems)).toEqual(SYSTEMS);
+    // curl and Python of a system agree, so that the table has one row for both; and each can where the system's Postfix, which uses the same OpenSSL, serves it.
+    for (const s of SYSTEMS) {
+      expect(systems[s].Python, s).toEqual(systems[s].curl);
+      expect(kind(systems[s].curl), s).toBe(takenBy(`${s}, Postfix`).takes ? "yes, yes" : "no, no");
+    }
+    // The table's words, in its two columns.
+    const words = (name: string) => `${checkWord(name, "Certificate signed with ML-DSA-65").word}, ${checkWord(name, "Certificate signed with ECDSA P-384").word}`;
+    expect(Object.keys(CHECKERS).map((n) => [n, words(n)])).toEqual([...PROGRAMS.map((n) => [`${n}: ${runtimes[n].version}`, kind(runtimes[n])]), ...SYSTEMS.map((n) => [`${n}: curl and Python`, kind(systems[n].curl)])]);
+    expect(SERVERS.filter((n) => n.startsWith("PostgreSQL")).map((n) => takenBy(n).login_by_ecdsa)).toEqual([true, true, true, true]);
   });
 
   it("has OpenVPN need more round trips with each longer certificate, on every system the same", () => {

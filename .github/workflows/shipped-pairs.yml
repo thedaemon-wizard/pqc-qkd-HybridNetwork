@@ -4,8 +4,8 @@ name: Linux as shipped
 # systems on /tls, over TLS 1.3 and SSH, and each program, server, mail server and mail reader there still use the key exchange the page says? A distribution, a
 # runtime or a server can change its settings with an update. A failed run is the notice; nothing is changed by it
 # (tools/shipped-pairs/measure.py, checklist rows 4.4m.3 to 4.4m.7). The second job measures whether Debian's OpenSSL still cuts its messages as /tls
-# calculates (tools/tls-both-ends/measure.py, row 4.4g.60), and the third which of the servers take a certificate with ML-DSA, and in how many round trips
-# (tools/shipped-pairs/certificates.py, row 4.4m.8).
+# calculates (tools/tls-both-ends/measure.py, row 4.4g.60), and the third which of the servers take a certificate with ML-DSA, in how many round trips, and
+# which clients can check it (tools/shipped-pairs/certificates.py, rows 4.4m.8 and 4.4m.9).
 on:
   schedule:
     - cron: "41 20 * * 0"

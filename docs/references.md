@@ -664,7 +664,9 @@ measurement is used.
 Certificates with ML-DSA: TLS 1.3 names the three signatures 0x0904 to 0x0906
 ([draft-ietf-tls-mldsa-06](https://datatracker.ietf.org/doc/html/draft-ietf-tls-mldsa-06), 11 September 2026). Which servers take one, what they need and how the first
 answer travels is measured here (`tools/shipped-pairs/certificates.py`). What the page says of the reasons rests on these. Go's `crypto/x509` refuses a key file with both
-the seed and the expanded key, and its error names the command that the page gives ([`pkcs8.go` of Go 1.27](https://github.com/golang/go/blob/go1.27.0/src/crypto/x509/pkcs8.go)). libpq takes the
+the seed and the expanded key, and its error names the command that the page gives ([`pkcs8.go` of Go 1.27](https://github.com/golang/go/blob/go1.27.0/src/crypto/x509/pkcs8.go)).
+Go 1.27.4 took ML-DSA out of `signature_algorithms_cert`, as some middleboxes reject it there ([issue 82536](https://go.dev/issue/82536)), and its developers plan to put it back in 1.27.6
+([issue 84037](https://go.dev/issue/84037), read 2 January 2027); OpenSSL's server holds a certificate to it (`check_cert_usable` in [`t1_lib.c`](https://github.com/openssl/openssl/blob/openssl-3.5.10/ssl/t1_lib.c)). libpq takes the
 hash for `tls-server-end-point` (RFC 5929, section 4.1) from the certificate's signature; the RFC leaves the binding undefined for a signature that uses no hash function or several, and ML-DSA names none. PostgreSQL's developers discussed it from 20 October to
 2 November 2025 ([thread](https://www.postgresql.org/message-id/flat/aPXtdOc0b7QWBVRZ%40paquier.xyz)), and `fe-secure-openssl.c` of their development branch still has no case for it. MySQL has its own list of signatures, to which `use_pqc_sign` adds the
 three ([manual of 26.10](https://dev.mysql.com/doc/refman/26.10/en/post-quantum-crytpography-ssl.html)). Postfix makes its buffers larger than some segments instead of setting TCP_NODELAY
