@@ -1,0 +1,451 @@
+{
+ "source": "F. Bohigas-Daranas et al., arXiv:2612.48965v1 (30 December 2026), Tables IV, V and VI: figures typed in to compare with, no text or drawing of it. The article is CC BY-NC-SA 4.0.",
+ "profiles": [
+  {
+   "name": "classical_rsa",
+   "group": "x25519",
+   "signed": "RSA",
+   "root": true,
+   "client": {
+    "packets": 3,
+    "bytes": 2149
+   },
+   "server": {
+    "packets": 2,
+    "bytes": 2524
+   },
+   "ms100": [
+    204.4,
+    305.06
+   ],
+   "command300": 909.21,
+   "command1000kbit": 347.26,
+   "command64kbit": 1010.2
+  },
+  {
+   "name": "classical_ecdsa",
+   "group": "x25519",
+   "signed": "ECDSA P-256",
+   "root": true,
+   "client": {
+    "packets": 2,
+    "bytes": 1157
+   },
+   "server": {
+    "packets": 2,
+    "bytes": 1558
+   },
+   "ms100": [
+    203.55,
+    304.24
+   ],
+   "command300": 910.69,
+   "command1000kbit": 330.18,
+   "command64kbit": 767.57
+  },
+  {
+   "name": "hybrid_ecdsa",
+   "group": "X25519MLKEM768",
+   "signed": "ECDSA P-256",
+   "root": true,
+   "client": {
+    "packets": 2,
+    "bytes": 2334
+   },
+   "server": {
+    "packets": 2,
+    "bytes": 2646
+   },
+   "ms100": [
+    203.34,
+    304.1
+   ],
+   "command300": 906.8,
+   "command1000kbit": 349.03,
+   "command64kbit": 1049.43
+  },
+  {
+   "name": "hybrid_p256_ecdsa",
+   "group": "SecP256r1MLKEM768",
+   "signed": "ECDSA P-256",
+   "root": true,
+   "client": {
+    "packets": 2,
+    "bytes": 2366
+   },
+   "server": {
+    "packets": 2,
+    "bytes": 2680
+   },
+   "ms100": [
+    203.37,
+    304.16
+   ],
+   "command300": 906.98,
+   "command1000kbit": 349.51,
+   "command64kbit": 1056.89
+  },
+  {
+   "name": "pqc_c12",
+   "group": "MLKEM512",
+   "signed": "ML-DSA-44",
+   "root": true,
+   "client": {
+    "packets": 9,
+    "bytes": 11479
+   },
+   "server": {
+    "packets": 9,
+    "bytes": 11824
+   },
+   "ms100": [
+    203.46,
+    304.08
+   ],
+   "command300": 926.52,
+   "command1000kbit": 501.94,
+   "command64kbit": 3472.34
+  },
+  {
+   "name": "pqc_c12_noroot",
+   "group": "MLKEM512",
+   "signed": "ML-DSA-44",
+   "root": false,
+   "client": {
+    "packets": 6,
+    "bytes": 7675
+   },
+   "server": {
+    "packets": 6,
+    "bytes": 7734
+   },
+   "ms100": [
+    203.48,
+    304.06
+   ],
+   "command300": 922.21,
+   "command1000kbit": 436.06,
+   "command64kbit": 2415.05
+  },
+  {
+   "name": "hybrid_mldsa65",
+   "group": "X25519MLKEM768",
+   "signed": "ML-DSA-65",
+   "root": true,
+   "client": {
+    "packets": 12,
+    "bytes": 15853
+   },
+   "server": {
+    "packets": 12,
+    "bytes": 16123
+   },
+   "ms100": [
+    304.92,
+    505.59
+   ],
+   "command300": 1480.23,
+   "command1000kbit": 590.67,
+   "command64kbit": 4568.45
+  },
+  {
+   "name": "hybrid_mldsa65_noroot",
+   "group": "X25519MLKEM768",
+   "signed": "ML-DSA-65",
+   "root": false,
+   "client": {
+    "packets": 8,
+    "bytes": 10517
+   },
+   "server": {
+    "packets": 8,
+    "bytes": 10504
+   },
+   "ms100": [
+    203.97,
+    304.67
+   ],
+   "command300": 924.46,
+   "command1000kbit": 483.09,
+   "command64kbit": 3154.59
+  },
+  {
+   "name": "pqc_l3",
+   "group": "MLKEM768",
+   "signed": "ML-DSA-65",
+   "root": true,
+   "client": {
+    "packets": 12,
+    "bytes": 15821
+   },
+   "server": {
+    "packets": 12,
+    "bytes": 16091
+   },
+   "ms100": [
+    304.46,
+    504.85
+   ],
+   "command300": 1477.64,
+   "command1000kbit": 589.98,
+   "command64kbit": 4561.77
+  },
+  {
+   "name": "pqc_l3_noroot",
+   "group": "MLKEM768",
+   "signed": "ML-DSA-65",
+   "root": false,
+   "client": {
+    "packets": 8,
+    "bytes": 10485
+   },
+   "server": {
+    "packets": 8,
+    "bytes": 10472
+   },
+   "ms100": [
+    204.07,
+    304.76
+   ],
+   "command300": 923.32,
+   "command1000kbit": 482.58,
+   "command64kbit": 3148.14
+  },
+  {
+   "name": "pqc_l5",
+   "group": "MLKEM1024",
+   "signed": "ML-DSA-87",
+   "root": true,
+   "client": {
+    "packets": 18,
+    "bytes": 21424
+   },
+   "server": {
+    "packets": 17,
+    "bytes": 21805
+   },
+   "ms100": [
+    305.42,
+    506.3
+   ],
+   "command300": 1497.31,
+   "command1000kbit": 681.89,
+   "command64kbit": 6062.7
+  },
+  {
+   "name": "pqc_l5_noroot",
+   "group": "MLKEM1024",
+   "signed": "ML-DSA-87",
+   "root": false,
+   "client": {
+    "packets": 12,
+    "bytes": 14154
+   },
+   "server": {
+    "packets": 12,
+    "bytes": 14228
+   },
+   "ms100": [
+    304.08,
+    504.25
+   ],
+   "command300": 1468.14,
+   "command1000kbit": 575.42,
+   "command64kbit": 4132.3
+  }
+ ],
+ "windows": [
+  {
+   "name": "classical_ecdsa",
+   "command": {
+    "2": 304.29,
+    "4": 303.99,
+    "25": 303.75
+   }
+  },
+  {
+   "name": "hybrid_ecdsa",
+   "command": {
+    "2": 303.63,
+    "4": 304.35,
+    "25": 303.86
+   }
+  },
+  {
+   "name": "pqc_l3_noroot",
+   "command": {
+    "2": 704.83,
+    "4": 505.12,
+    "25": 305.49
+   }
+  },
+  {
+   "name": "pqc_l3",
+   "command": {
+    "2": 704.41,
+    "4": 505.8,
+    "25": 304.8
+   }
+  },
+  {
+   "name": "pqc_l5_noroot",
+   "command": {
+    "2": 605.75,
+    "4": 505.34,
+    "25": 304.44
+   }
+  },
+  {
+   "name": "pqc_l5",
+   "command": {
+    "2": 806.12,
+    "4": 705.12,
+    "25": 305.4
+   }
+  }
+ ],
+ "segments": [
+  {
+   "name": "pqc_l3_noroot",
+   "pieces": true,
+   "mss": [
+    1448
+   ],
+   "client": [
+    8,
+    8
+   ],
+   "server": [
+    8,
+    8
+   ],
+   "setup": [
+    208.73,
+    208.73
+   ],
+   "command": [
+    309.22,
+    309.22
+   ]
+  },
+  {
+   "name": "pqc_l3_noroot",
+   "pieces": true,
+   "mss": [
+    1400
+   ],
+   "client": [
+    8,
+    8
+   ],
+   "server": [
+    8,
+    8
+   ],
+   "setup": [
+    209.07,
+    209.07
+   ],
+   "command": [
+    309.5,
+    309.5
+   ]
+  },
+  {
+   "name": "pqc_l3_noroot",
+   "pieces": true,
+   "mss": [
+    1360,
+    1280,
+    1200
+   ],
+   "client": [
+    11,
+    11
+   ],
+   "server": [
+    10,
+    10
+   ],
+   "setup": [
+    203.15,
+    204.82
+   ],
+   "command": [
+    303.51,
+    305.38
+   ]
+  },
+  {
+   "name": "pqc_l5_noroot",
+   "pieces": false,
+   "mss": [
+    1448
+   ],
+   "client": [
+    11,
+    11
+   ],
+   "server": [
+    10,
+    10
+   ],
+   "setup": [
+    205.01,
+    205.01
+   ],
+   "command": [
+    305.65,
+    305.65
+   ]
+  },
+  {
+   "name": "pqc_l5_noroot",
+   "pieces": false,
+   "mss": [
+    1400
+   ],
+   "client": [
+    11,
+    11
+   ],
+   "server": [
+    11,
+    11
+   ],
+   "setup": [
+    302.73,
+    302.73
+   ],
+   "command": [
+    403.22,
+    403.22
+   ]
+  },
+  {
+   "name": "pqc_l5_noroot",
+   "pieces": false,
+   "mss": [
+    1360,
+    1280,
+    1200
+   ],
+   "client": [
+    12,
+    13
+   ],
+   "server": [
+    11,
+    12
+   ],
+   "setup": [
+    304.43,
+    305.16
+   ],
+   "command": [
+    504.53,
+    505.39
+   ]
+  }
+ ]
+}

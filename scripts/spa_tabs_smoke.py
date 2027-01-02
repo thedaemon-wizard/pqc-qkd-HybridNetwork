@@ -4396,6 +4396,38 @@ def state_changes(t: Tabs, bad: list[str]) -> str:
     return f"{len(routes) - 1} failures until there is none"
 
 
+def values_both_ends(t: Tabs, bad: list[str]) -> str:
+    """/tls, "A certificate from both ends": for every certificate, line and way of writing it draws the packets that the kernel counted, and says the times of the record beside calculated ones that differ by the ends' own work."""
+    record = json.loads((SRC / "lib" / "tls" / "measuredBothEnds.json").read_text(encoding="utf-8"))
+    t.go("/tls")
+    bad += choose_view(t, "Handshake")
+    tried, ms = 0, lambda x: float(x.split()[0]) * (1000 if x.endswith(" s") else 1)
+    say = lambda x: f"{int(x + 0.5)} ms" if x < 1000 else f"{x / 1000:.2f} s"  # noqa: E731, half a millisecond up, as JavaScript rounds
+    near = lambda calculated, measured, line: (measured - 20 < calculated <= measured and calculated % line["rtt_ms"] == 0) if not line["rate_kbit"] else 0.9 * measured < calculated <= measured + 10  # noqa: E731
+    for i, line in enumerate(record["lines"]):
+        use(t, "select", "The slow line", bad, str(i))
+        for pieces in (True, False):
+            use(t, "select", "How a flight goes to TCP", bad, str(pieces).lower())
+            cases = [c for c in line["cases"] if c["pieces"] == pieces]
+            rows = t.js("[...document.querySelectorAll('#tls-both-ends-table tbody tr')].map((r) => [...r.cells].map((c) => c.innerText.trim()))")
+            for c, row in zip(cases, rows, strict=True):
+                name = f"{c['signed']}, {'its root' + chr(39) + 's too' if c['root'] else 'its certificate alone'}"
+                if [row[0], row[3], row[5]] != [name, say(c["setup_ms"]), say(c["command_ms"])] or not near(ms(row[2]), c["setup_ms"], line) or not near(ms(row[4]), c["command_ms"], line):
+                    bad.append(f"line {i}: the table has {row} for {name}, {c['setup_ms']} and {c['command_ms']} ms")
+            for c in cases:
+                use(t, "select", "Signed with, at both ends", bad, c["signed"])
+                use(t, "select", "Certificates that each end sends", bad, str(c["root"]).lower())
+                said = t.js("document.querySelector('[data-testid=both-ends-says]').innerText")
+                drawn = t.js("['client', 'server'].map((e) => document.querySelectorAll(`#tls-both-ends-svg [data-burst^=\"${e}:\"]:not([data-burst*=\":tcp:\"]) [data-packet]`).length)")
+                command = t.js("((a) => a.length === 1 && a[0].getAttribute('stroke') !== document.querySelector('#tls-both-ends-svg [data-packet=client]').getAttribute('stroke') && a[0].hasAttribute('stroke-dasharray'))([...document.querySelectorAll('#tls-both-ends-svg [data-command]')])")
+                if not command:
+                    bad.append(f"line {i}, {c['signed']}, root {c['root']}, pieces {pieces}: the packet with the command is not drawn apart, once")
+                if f"Measured, {say(c['setup_ms'])} and {say(c['command_ms'])}." not in said or drawn != [c["client"]["packets"], c["server"]["packets"]]:
+                    bad.append(f"line {i}, {c['signed']}, root {c['root']}, pieces {pieces}: it draws {drawn} packets and says {said!r}")
+                tried += 1
+    return f"{tried} connections with certificates at both ends"
+
+
 def values_lab(t: Tabs, bad: list[str]) -> str:
     """/protocol-lab: a pinned seed draws the same outages again, each network says what it does not know, and no file of it holds a key."""
     def outages() -> list[str]:
@@ -4903,7 +4935,7 @@ def swaying(t: Tabs, bad: list[str], data: dict) -> None:
                 bad.append(f"every {every} s, {light or 'a laser'}: the table has {rows}, not {shown}, and it says {said!r}, not {best}")
 
 
-VALUE_CASES = {"/qkd-protocols": values_protocols, "/protocol-lab": values_lab, "/pqc": values_pqc, "/paper-flow": values_hops, "/physics": values_physics, "/ca": values_ca, "/interop": values_interop, "/vpn": values_vpn, "/tls": values_shipped,
+VALUE_CASES = {"/qkd-protocols": values_protocols, "/protocol-lab": values_lab, "/pqc": values_pqc, "/paper-flow": values_hops, "/physics": values_physics, "/ca": values_ca, "/interop": values_interop, "/vpn": values_vpn, "/tls": lambda t, bad: f"{values_shipped(t, bad)}; {values_both_ends(t, bad)}",
                "/cv-qkd": values_receiver, "/pki": values_cms, "/bb84": values_seed}
 
 

@@ -129,6 +129,7 @@ can be compared with published ones, [`keyrate.md`](keyrate.md) does it.
 | `pages/HybridCosts.tsx` | `/`, tab What it costs | charts of recorded sizes and times, with another group's beside them |
 | `components/PublishedSessionsPanel.tsx` | `/`, tab What it costs | another group's set-up times of strongSwan, each a dot, on the waits this project counts with |
 | `components/PublishedFlights.tsx` | `/tls`, the server's first answer | its size here and as another group measured it, against what TCP and QUIC let a server send first |
+| `components/BothEndsPanel.tsx` | `/tls`, a certificate from both ends | the packets of a connection over a slow line between the two ends, time running down, calculated; the times measured with OpenSSL stand beside it. the two ends and the order of the messages are those of Fig. 1 of arXiv:2612.48965, the packets those of its Figs. 2 and 3b (row 4.4g.61); the drawing is the project's own |
 | `components/CvHybridChannel.tsx` | `/cv-qkd`, tab D | key rates another group calculated for a link that fades, against the ones calculated here |
 | `components/RamanDirections.tsx` | `/cv-qkd`, tab D | another group's counts with classical light in both directions; the data are those of the article's Fig. 9 |
 | `pages/KeyFlow.tsx` | `/`, tab Key flow | how many bits of key go where |
