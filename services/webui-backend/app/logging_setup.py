@@ -44,6 +44,9 @@ def configure(service_name: str) -> logging.Logger:
     root.addHandler(sh)
 
     log_file = log_dir / f"{service_name}.log"
+    if not os.access(log_file if log_file.exists() else log_dir, os.W_OK):
+        raise SystemExit(f"{log_file} cannot be written: the volume is from a time when this service ran as root. "
+                         "See docs/BUILD.md, \"Volumes from before\".")
     fh = RotatingFileHandler(
         log_file,
         maxBytes=int(os.environ.get("LOG_MAX_BYTES", DEFAULT_MAX_BYTES)),

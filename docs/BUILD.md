@@ -68,6 +68,17 @@ userspace implementation the image actually contains, and the image ships
 `wireguard-go` alone; naming anything else makes the entrypoint exit on a host
 without the kernel module, which is exactly the host the fallback is for.
 
+### Volumes from before
+
+The KMEs and the backend run as the user 10001 and not as root. A new volume belongs to that user from the start. One
+that was made while they ran as root does not, and they stop with "cannot be written". Hand it over once:
+
+```bash
+docker compose run --rm --no-deps --user 0 --cap-add CHOWN --entrypoint chown webui-backend \
+  -R 10001:10001 /var/log/pqcqkd /var/lib/pqcqkd-exports
+docker compose up -d
+```
+
 ### 5.4 Multi-hop (Alice—Charlie—Bob)
 
 ```bash

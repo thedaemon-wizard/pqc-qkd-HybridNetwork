@@ -426,11 +426,10 @@ services:
       dockerfile: Dockerfile
     image: pqcqkd/webui-frontend:local
     container_name: webui-frontend
-    # nginx gives its folders to the user of its workers and starts them as that user: these three, and nothing else.
+    # as the services above: no capability, and only its temporary files to write to
     read_only: true
-    tmpfs: [/var/cache/nginx, /var/run, /tmp]
+    tmpfs: ["/var/cache/nginx:mode=1777", "/run:mode=1777", /tmp]
     cap_drop: [ALL]
-    cap_add: [CHOWN, SETGID, SETUID]
     security_opt: ["no-new-privileges:true"]
     depends_on:
       - webui-backend

@@ -22,6 +22,8 @@ COPY services/qkdnetsim-kme/kme_facade.py /opt/qkdnetsim-kme/kme_facade.py
 WORKDIR /opt/qkdnetsim-kme
 # Port 80 only. 81 was also exposed for an ETSI 004 endpoint that was
 # withdrawn; nothing listens there.
+# Not as root; Docker lets any user of a container take port 80.
+USER 10001:10001
 EXPOSE 80
 HEALTHCHECK --interval=5s --timeout=3s --retries=20 --start-period=10s \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:80/health', timeout=2)"]

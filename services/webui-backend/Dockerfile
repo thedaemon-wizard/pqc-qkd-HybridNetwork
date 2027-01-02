@@ -17,5 +17,10 @@ RUN pip install --upgrade pip && pip install -r requirements.txt
 
 COPY app/ ./app/
 
+# Not as root: a user without any rights, which owns what the service writes. A new volume takes the owner over from these folders; for one that
+# is there already see docs/BUILD.md, "Volumes from before".
+RUN install -d -o 10001 -g 10001 /var/log/pqcqkd /var/lib/pqcqkd-exports
+ENV HOME=/tmp
+USER 10001:10001
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--log-level", "info"]

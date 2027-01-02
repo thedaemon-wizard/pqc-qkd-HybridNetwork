@@ -146,6 +146,11 @@ print('liboqs', oqs.oqs_version(), '/ liboqs-python', oqs.oqs_python_version(), 
 
 COPY services/pqc-validator/app /app/app
 
+# Not as root: a user without any rights, which owns what the service writes. A new volume takes the owner over from these folders; for one that
+# is there already see docs/BUILD.md, "Volumes from before".
+RUN install -d -o 10001 -g 10001 /var/log/pqcqkd
+ENV HOME=/tmp
+USER 10001:10001
 EXPOSE 8090
 HEALTHCHECK --interval=10s --timeout=3s --retries=10 \
     CMD curl -sf http://localhost:8090/health || exit 1
