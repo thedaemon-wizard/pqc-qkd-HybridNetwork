@@ -83,7 +83,8 @@ export default function BothEndsPanel() {
       </ScrollRegion>
       <ul style={{ ...text, paddingLeft: 18 }}>
         <li>OpenSSL collects its messages in a buffer of 4,096 bytes and writes that whenever it is full, so that a flight can be cut in more packets than its length needs. ML-DSA-87 with one certificate would just fit in the ten that may go first, and does not for
-          that reason. Handed over in one piece it goes at once. A program can enlarge that buffer, as the servers nginx and HAProxy do, to 16 kB. Linux&apos;s TCP_CORK helps too if it is let go at the end of each flight; held longer, it delays the last packet.</li>
+          that reason. Handed over in one piece it goes at once. nginx and HAProxy have code that enlarges the buffer, and it has had no effect since OpenSSL 1.1.0
+          (<a href="https://github.com/nginx/nginx/commit/2db69fed2" target="_blank" rel="noreferrer" style={{ color: colors.accent }}>nginx&apos;s own note</a> of 2017): with such a certificate both sent eleven packets in a trial on 2 January 2027. Linux&apos;s TCP_CORK helps if it is let go at the end of each flight; held longer, it delays the last packet.</li>
         <li>When an end has sent nothing for longer than its retransmission timeout, Linux takes back what its window had grown (RFC 5681, section 4.1). Where only two packets may go first, ML-DSA-87 with one certificate waits a round trip more for it; there the
           pause is longer by some milliseconds only.</li>
         <li>No time is fitted to a measurement. The ends&apos; own work, some milliseconds here, is not counted, no packet is lost, and acknowledgements are not drawn. The certificates are as small as can be: with the names and addresses of a real one a flight is longer. What TCP sends again on the slowest line, because the first answer takes longer than it waits, is left out too.</li>
